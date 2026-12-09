@@ -121,3 +121,7 @@ scripts/ha_ws.py '{"type": "assist_pipeline/pipeline/list"}'  # any websocket co
 Groq's free tier allows 8,000 tokens/minute for gpt-oss-20b. A search question
 uses about three calls, so leave ~20 s between test questions. Over the limit,
 replies get slow (silent retries) rather than failing.
+
+## License
+
+MIT; see [LICENSE](LICENSE).
