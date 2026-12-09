@@ -1,0 +1,239 @@
+# Plan: LLM-backed voice assistant with web search
+
+Based on Adam Wolff's write-up, <https://www.adamwolff.net/blog/voice-assistant>
+(example code: <https://github.com/Staceadam/voice-assistant-example>), adapted to
+this Home Assistant system. Written 2026-12-09.
+
+## 1. What the blog builds
+
+- **Local STT/TTS:** Whisper (Wyoming, `tiny` model, port 10300) and Piper
+  (Wyoming, `en_US-lessac-medium`, port 10200).
+- **Cloud LLM as the conversation agent:** the *Extended OpenAI Conversation*
+  custom integration (HACS, <https://github.com/jekalmin/extended_openai_conversation>)
+  pointed at Groq's OpenAI-compatible API (`https://api.groq.com/openai/v1`,
+  model `llama-3.1-8b-instant`, free tier). Groq is used for its speed (~500 tok/s).
+- **A web search tool:** a `search_web` function (a `type: rest` function in
+  Extended OpenAI) POSTs `{query}` to a small Fastify service on port 8765. That
+  service queries **SearXNG** (`/search?format=json`), takes the top 5 results and
+  asks Groq again (temperature 0.3, max_tokens 150) for a 1–2 sentence answer. The
+  function returns `value_json.message`, which is spoken through Piper.
+- Everything runs under Docker Compose next to a Docker-installed HA.
+
+## 2. What this system already has (checked over `ssh ha`, 2026-12-09)
+
+| Piece | State |
+|---|---|
+| HA | HA OS 18.4, Core 2026.12.1, VM (qemux86-64) on a Ryzen 5 5500U, 4 vCPU, 8 GB RAM (~4.6 GB free), ~31 GB disk free |
+| STT | `core_whisper` add-on (model `auto`) **and** an external faster-whisper Wyoming server at **192.168.1.11:10300**. The "Local" pipeline uses the external one (`stt.faster_whisper`). |
+| TTS | `core_piper` add-on; the "Local" pipeline speaks `en_GB-alba-medium` |
+| Wake word | `core_openwakeword` add-on, wake word `alexa` |
+| Pipeline | "Local": built-in HA agent, **Prefer handling commands locally = on** |
+| Satellites | Waveshare ESP32-P4 7B, Kitchen Echo (HA Voice PE), officepi: all on "Local" |
+| Custom commands | conversation-trigger automations and custom sentences in `~/HAProjects/HAConfigs` (music, AnyList, timers, lights, weather, utilities) |
+| HACS | **not installed** (only `custom_components/simple_timer`) |
+| LLM agent | **none** |
+| Entities exposed to Assist | **0** (current commands are all automations, which don't need exposure) |
+
+**Conclusion:** the local half of the blog (wake word, STT, TTS, satellites) is
+already done and better than the blog's (faster-whisper on a separate box). This
+project adds the **cloud LLM fallback agent** and the **web search tool**, and
+leaves the existing commands as they are.
+
+## 3. Target architecture
+
+```
+satellite ──wake word──> HA pipeline "Local + LLM"
+   │                         │
+   │                 faster-whisper (192.168.1.11) ──text──┐
+   │                                                       ▼
+   │                    built-in agent first (prefer local intents):
+   │                    HAConfigs automations / custom sentences / built-in intents
+   │                         │ matched → handled locally, as today
+   │                         │ not matched ↓
+   │                    Extended OpenAI Conversation ──> Groq LLM
+   │                         │ tool call: search_web(query)
+   │                         ▼
+   │                    search-service :8765 ──> SearXNG :8080 (JSON)
+   │                         │            └──> Groq (summarise top 5 → 1–2 sentences)
+   ▼                         ▼
+ speaker <──── Piper TTS <── reply text
+```
+
+Key design choices:
+
+1. **A new pipeline, not a changed one.** Clone "Local" into "Local + LLM" with
+   the LLM as its agent and *Prefer handling commands locally* on. Everything
+   that works today keeps going to the built-in agent; only sentences nothing
+   matches reach the LLM. To roll back a satellite, set its *Assistant* select
+   back to "Local".
+2. **No device control by the LLM at first.** With 0 entities exposed, the LLM can
+   chat and search but can't touch devices. Exposing entities (which sends their
+   names and states to Groq) is a later, separate decision (Phase 8).
+3. **Function definitions and prompt are kept in git.** Extended OpenAI keeps
+   them in HA's `.storage` (UI options). The repo copy is the source of truth and
+   gets pasted into the options dialog, like `voice_commands/` is canonical for
+   automations.
+
+## 4. Where files go
+
+**New project: `~/HAProjects/voice-assistant-llm/`** (its own git repo, like the
+other two). Everything specific to the LLM agent and the search backend goes here:
+
+```
+voice-assistant-llm/
+  PLAN.md                     this file
+  README.md, CLAUDE.md        setup, deploy and test notes
+  docker-compose.yml          searxng + search-service
+  .env.example                GROQ_API_KEY=..., SEARXNG_URL=...  (.env is gitignored)
+  searxng/settings.yml        must enable `search.formats: [html, json]` (JSON is off by default)
+  search-service/             small HTTP service: GET /health, POST /search
+    Dockerfile, package.json, src/   (start from Staceadam/voice-assistant-example)
+  ha/
+    extended_openai_functions.yaml   the `search_web` function spec (and later tools)
+    system_prompt.jinja              the agent's prompt template
+    pipeline.md                      settings of the "Local + LLM" pipeline
+  scripts/
+    deploy.sh                 rsync to the Docker host + `docker compose up -d --build`
+    test-search.sh            curl /health and /search
+    test-conversation.sh      POST /api/conversation/process with agent_id, prints reply + timing
+```
+
+**`~/HAProjects/HAConfigs/`**: whole-system voice and config changes:
+
+- `voice_commands/web_search.yaml` (optional, Phase 6): an explicit
+  "search the web for {query}" / "look up {query}" automation that calls the
+  search service directly. It works even when the LLM would have answered from
+  memory, and if Groq is down.
+- The `rest_command:` it needs is a `configuration.yaml` change. `ha-voice-sync.sh`
+  doesn't sync `configuration.yaml` today, so either add a `packages/` folder
+  (`homeassistant: packages: !include_dir_named packages`, plus a fourth set in
+  the sync script) or make that one-line edit by hand and record it in the docs.
+  **Recommended: `packages/`.** It keeps the config in git and deploys it the same way.
+- `CLAUDE.md` / `README.md`: document the "Local + LLM" pipeline and how it
+  interacts with automations (see Phase 5 checks).
+
+**Never committed:** the Groq API key (lives in the HA integration and in `.env`
+on the Docker host). HAConfigs is public.
+
+## 5. Phases
+
+### Phase 0: Decisions and accounts
+- [x] Search backend host: 192.168.1.11 (`ssh voice`), SSH key set up 2026-12-09.
+- [ ] Create a Groq account and API key at <https://console.groq.com>. Check
+      that `llama-3.1-8b-instant` still exists, and check the current free-tier
+      limits (the blog gave 30 req/min, 14,400 req/day; a search costs 2 calls).
+- [ ] Check that the latest Extended OpenAI Conversation release supports HA
+      2026.12 (README and open issues). If not, use the fallback in Q2.
+
+### Phase 1: Project scaffold
+- [x] `git init`, `.gitignore`, README.md, CLAUDE.md (2026-12-09).
+
+### Phase 2: Search backend
+- [x] `searxng/settings.yml`: JSON format on, limiter off (LAN only), safe search,
+      secret from `SEARXNG_SECRET` in the server's `.env`. Default engines for now.
+- [x] `search-service/app.py`: written in Python with only the standard library,
+      instead of porting the Fastify service. Top 5 results, plus SearXNG's direct
+      answers and infobox. Groq summary (temperature 0.3, max_tokens 150, today's date
+      in the prompt, speakable output). 8 s / 10 s timeouts. Every response, including
+      errors, has a speakable `message`. Falls back to the best snippet without a
+      Groq key.
+- [x] `docker-compose.yml`: SearXNG is reachable only from the server itself
+      (127.0.0.1:8080, for debugging); search-service is on the LAN at :8765.
+- [x] `scripts/deploy.sh` (tar over ssh, makes `.env` on first run, waits for
+      health) and `scripts/test-search.sh`. Local test 2026-12-09: searches took
+      0.3–1.0 s, unsummarized.
+- [ ] Create `/opt/voice-assistant-llm` on the server (sudo), deploy, and run
+      `scripts/test-search.sh` against 192.168.1.11 (from this machine; HA
+      reaches it the same way).
+- [ ] Add `GROQ_API_KEY` to the server's `.env`, redeploy. Pass: short, correct
+      spoken answers in under ~3 s.
+
+### Phase 3: HA agent
+- [ ] Install HACS (one-time GitHub device login). **Restart HA**. This clears
+      in-memory voice timers, so do it when no timers are running.
+- [ ] HACS → add the custom repo `jekalmin/extended_openai_conversation`
+      (Integration) → install → restart HA.
+- [ ] Add the integration: API key = Groq key, base URL
+      `https://api.groq.com/openai/v1`, model `llama-3.1-8b-instant`.
+- [ ] Options: paste `ha/system_prompt.jinja` (short spoken answers, use
+      `search_web` for anything current or factual it isn't sure of, never
+      invent device actions) and `ha/extended_openai_functions.yaml`
+      (`search_web`, `type: rest`, POST to `http://<host>:8765/search`, timeout
+      60, `value_template: "{{ value_json.message }}"`). Remove the default
+      `execute_services` function for now (no device control yet).
+- [ ] `scripts/test-conversation.sh "what's the population of Vermont"` with
+      `agent_id` set to the new agent replies sensibly.
+
+### Phase 4: Pipeline
+- [ ] Settings → Voice assistants → copy "Local" to **"Local + LLM"**: same
+      faster-whisper STT, Piper alba voice and `alexa` wake word; conversation
+      agent = Extended OpenAI; *Prefer handling commands locally* = **on**.
+      Record the settings in `ha/pipeline.md`.
+- [ ] Point **one** satellite at it first (suggest officepi or the Waveshare
+      panel, the one you use most at a desk).
+
+### Phase 5: Testing (on the test satellite and via the API)
+- [ ] **Regression:** the existing commands still go to the local agent under
+      the new pipeline: music (both backends), AnyList read, timers ("set a pizza
+      timer…", "what timers do I have"), lights, weather. Check the pipeline debug
+      log (`assist_pipeline/pipeline_debug`) to see which agent handled each one.
+      Must confirm: conversation-trigger automations are matched before the LLM
+      when *prefer local* is on. If some are not, those sentences need custom
+      sentences or a different approach before rollout.
+- [ ] **New:** general questions, current events (should call `search_web`),
+      follow-up questions, and a mis-heard command (should not pretend to do
+      anything).
+- [ ] **Latency:** time wake → reply for a local command, a plain LLM answer
+      and a search answer. Aim for under 3 s for a search answer. If it's slow,
+      try a smaller SearXNG engine set or a different Groq model.
+- [ ] **Tool-calling reliability:** 8B models sometimes skip or misuse tools.
+      Try ~20 questions. If it's flaky, try a larger Groq model (for example a
+      70B Llama or `gpt-oss` model, depending on what's offered) and compare
+      latency.
+
+### Phase 6: HAConfigs additions
+- [ ] (Recommended) Add `packages/` support to HAConfigs and `ha-voice-sync.sh`,
+      with `packages/web_search.yaml` holding the `rest_command.web_search`.
+- [ ] `voice_commands/web_search.yaml`: "search the web for {query}",
+      "look up {query}", "google {query}" → `rest_command.web_search` →
+      `set_conversation_response`. Each entry has a unique `id`. Deploy with
+      `scripts/ha-voice-sync.sh push`.
+- [ ] Update HAConfigs `CLAUDE.md`: the LLM fallback pipeline, and the rule that a
+      new automation sentence takes priority over the LLM.
+
+### Phase 7: Rollout
+- [ ] Switch the Kitchen Echo, Waveshare panel and officepi to "Local + LLM".
+- [ ] Keep "Local" as the rollback. After a week, check the Groq usage and the
+      pipeline debug logs for misroutes.
+
+### Phase 8: Later options (separate decisions)
+- **LLM device control:** expose a curated set of entities to Assist and re-enable
+      `execute_services`. Their states are then sent to Groq with each request.
+- **Fully local LLM:** Ollama on a GPU box (the blog suggests an RTX 3060 12 GB
+      with a Qwen 8B model; ~38 tok/s vs. ~500 on Groq). If 192.168.1.11 has a GPU,
+      this could live next to faster-whisper.
+- More REST tools in the same service (news headlines, sports scores, etc.), the
+      same way `search_web` was added.
+
+## 6. Open questions
+
+1. ~~Where should SearXNG + search-service run?~~ **Decided 2026-12-09: 192.168.1.11**
+   (`ssh voice`, user `alarm`, key auth). Arch Linux x86_64, 12 cores, 16 GB RAM
+   (~14.7 GB free), 135 GB disk free, Docker 29.10 + Compose 5.8, `alarm` in the
+   `docker` group. It already runs faster-whisper (`lscr.io/linuxserver/faster-whisper:gpu`,
+   model `medium`) from `/opt/faster-whisper` on port 10300. Ports 8080 and 8765
+   are free. Deploy target: `/opt/voice-assistant-llm` (to match `/opt/faster-whisper`).
+   It has an **NVIDIA RTX 3050 (8 GB, ~1.9 GB used by Whisper)**, which matters
+   for the fully local LLM option in Phase 8: a small model (3–4B, or 7–8B quantized)
+   could fit next to Whisper.
+2. **Agent integration:** the plan follows the blog (Extended OpenAI Conversation
+   + Groq via HACS). If that component doesn't work with HA 2026.12, the
+   fallback is a built-in LLM integration (for example OpenRouter, OpenAI,
+   Anthropic or Google), with `search_web` provided as an HA script exposed to
+   Assist (a script with a description and fields becomes an LLM tool). Some of
+   those also have a built-in web search option, which would remove the need
+   for SearXNG.
+3. **Privacy:** are you OK with any sentence that no local command matches being
+   sent to Groq? This includes mis-heard commands and anything said after the
+   wake word.
+4. **Voice:** keep `en_GB-alba-medium` for the new pipeline (same as today)?

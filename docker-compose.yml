@@ -1,0 +1,39 @@
+# Search backend for the HA voice assistant. Runs on 192.168.1.11 (ssh voice)
+# in /opt/voice-assistant-llm; deploy with scripts/deploy.sh.
+name: voice-assistant-llm
+
+services:
+  searxng:
+    image: docker.io/searxng/searxng:latest
+    container_name: searxng
+    environment:
+      - SEARXNG_BASE_URL=http://localhost:8080/
+      - SEARXNG_SECRET=${SEARXNG_SECRET:?set SEARXNG_SECRET in .env}
+      - TZ=${TZ:-America/New_York}
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    # Not published on the LAN; only search-service talks to it.
+    # On the server itself, http://127.0.0.1:8080 is handy for debugging.
+    ports:
+      - 127.0.0.1:8080:8080
+    restart: unless-stopped
+    logging: &logging
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }
+
+  search-service:
+    build: ./search-service
+    image: voice-search-service:local
+    container_name: search-service
+    environment:
+      - SEARXNG_URL=http://searxng:8080
+      - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - GROQ_MODEL=${GROQ_MODEL:-llama-3.1-8b-instant}
+      - TZ=${TZ:-America/New_York}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    ports:
+      - 8765:8765
+    depends_on:
+      - searxng
+    restart: unless-stopped
+    logging: *logging

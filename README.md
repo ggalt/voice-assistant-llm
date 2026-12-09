@@ -1,0 +1,47 @@
+# voice-assistant-llm
+
+A cloud-LLM fallback agent and a web search tool for the Home Assistant voice
+satellites, based on <https://www.adamwolff.net/blog/voice-assistant>.
+See [PLAN.md](PLAN.md) for the design and the remaining phases.
+
+## Search backend
+
+Runs on **192.168.1.11** (`ssh voice`) in `/opt/voice-assistant-llm`, next to
+faster-whisper (`/opt/faster-whisper`).
+
+| Service | Port | What it does |
+|---|---|---|
+| `searxng` | 127.0.0.1:8080 (server-local only) | Metasearch engine, JSON API enabled in `searxng/settings.yml` |
+| `search-service` | 8765 (LAN) | `POST /search {"query": ...}` → `{"status", "message", "summarized", "sources"}`; `GET /health` |
+
+`search-service` (`search-service/app.py`, Python standard library only) takes
+the top 5 SearXNG results and asks Groq for a one- or two-sentence spoken answer.
+`message` is always speakable, including errors. Without `GROQ_API_KEY`, or if
+Groq fails, it answers with the best result's snippet (`summarized: false`).
+
+### Deploy
+
+```bash
+# once: create the folder on the server (asks for alarm's sudo password)
+ssh -t voice 'sudo install -d -o alarm -g docker -m 775 /opt/voice-assistant-llm'
+
+scripts/deploy.sh          # copy, build, start, wait for /health
+scripts/deploy.sh --pull   # also update the SearXNG image
+scripts/deploy.sh status   # containers + /health
+scripts/deploy.sh logs     # search-service log (query, timings, errors)
+```
+
+The first deploy creates the server's `.env` from `.env.example` with a random
+`SEARXNG_SECRET`. Secrets live only there. To add the Groq key:
+
+```bash
+ssh voice 'nano /opt/voice-assistant-llm/.env'     # set GROQ_API_KEY=...
+scripts/deploy.sh                                  # recreates the container with it
+```
+
+### Test
+
+```bash
+scripts/test-search.sh                        # /health + sample questions
+scripts/test-search.sh "who won last night"   # one question, with timing
+```
