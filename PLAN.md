@@ -24,7 +24,7 @@ this Home Assistant system. Written 2026-12-09.
 | Piece | State |
 |---|---|
 | HA | HA OS 18.4, Core 2026.12.1, VM (qemux86-64) on a Ryzen 5 5500U, 4 vCPU, 8 GB RAM (~4.6 GB free), ~31 GB disk free |
-| STT | `core_whisper` add-on (model `auto`) **and** an external faster-whisper Wyoming server at **192.168.1.11:10300**. The "Local" pipeline uses the external one (`stt.faster_whisper`). |
+| STT | `core_whisper` add-on (model `auto`) **and** an external faster-whisper Wyoming server at **the voice server, port 10300**. The "Local" pipeline uses the external one (`stt.faster_whisper`). |
 | TTS | `core_piper` add-on; the "Local" pipeline speaks `en_GB-alba-medium` |
 | Wake word | `core_openwakeword` add-on, wake word `alexa` |
 | Pipeline | "Local": built-in HA agent, **Prefer handling commands locally = on** |
@@ -44,7 +44,7 @@ leaves the existing commands as they are.
 ```
 satellite ──wake word──> HA pipeline "Local + LLM"
    │                         │
-   │                 faster-whisper (192.168.1.11) ──text──┐
+   │                 faster-whisper (voice server) ──text──┐
    │                                                       ▼
    │                    built-in agent first (prefer local intents):
    │                    HAConfigs automations / custom sentences / built-in intents
@@ -118,7 +118,7 @@ on the Docker host). HAConfigs is public.
 ## 5. Phases
 
 ### Phase 0: Decisions and accounts
-- [x] Search backend host: 192.168.1.11 (`ssh voice`), SSH key set up 2026-12-09.
+- [x] Search backend host: the voice server (`ssh voice`), SSH key set up 2026-12-09.
 - [x] Groq account and key (2026-12-09). `llama-3.1-8b-instant` is retired; using
       `openai/gpt-oss-20b` (see Phase 2).
 - [x] Free-tier limits for gpt-oss-20b: 8,000 tokens/min, 1,000 requests/day
@@ -143,10 +143,10 @@ on the Docker host). HAConfigs is public.
 - [x] `scripts/deploy.sh` (tar over ssh, makes `.env` on first run, waits for
       health) and `scripts/test-search.sh`. Local test 2026-12-09: searches took
       0.3–1.0 s, unsummarized.
-- [x] Deployed to `/opt/voice-assistant-llm` on 192.168.1.11 (2026-12-09).
+- [x] Deployed to `/opt/voice-assistant-llm` on the voice server (2026-12-09).
       `POST /search` needs the `SEARCH_TOKEN` bearer token from the server's `.env`
       (HA's function must send it). SearXNG isn't reachable from the LAN. HA can
-      reach `http://192.168.1.11:8765`. Unsummarized answers take 0.3–0.7 s.
+      reach `SEARCH_URL`. Unsummarized answers take 0.3–0.7 s.
 - [x] Groq key added (2026-12-09). **`llama-3.1-8b-instant` is retired.** Groq's
       text models are now `openai/gpt-oss-20b`, `openai/gpt-oss-120b` and
       `qwen/qwen3.8-27b`, all of which reason before answering. Compared on real
@@ -298,7 +298,7 @@ on the Docker host). HAConfigs is public.
 
 ### Phase 7: Rollout
 - [x] Waveshare panel switched to "Local + LLM" (2026-12-09). The panel itself
-      has been off the network since 11:26 that day (192.168.1.209 unreachable),
+      has been off the network since 11:26 that day (its address unreachable),
       so the setting applies when it reconnects. Back online later that day; text
       tests through its pipeline passed. Shopping list, lists, timer status and
       "where am I" ("the Office") were handled locally. A conversion (0.2 s) and
@@ -311,16 +311,16 @@ on the Docker host). HAConfigs is public.
 - **LLM device control:** expose a curated set of entities to Assist and re-enable
       `execute_services`. Their states are then sent to Groq with each request.
 - **Fully local LLM:** Ollama on a GPU box (the blog suggests an RTX 3060 12 GB
-      with a Qwen 8B model; ~38 tok/s vs. ~500 on Groq). If 192.168.1.11 has a GPU,
+      with a Qwen 8B model; ~38 tok/s vs. ~500 on Groq). If the voice server has a GPU,
       this could live next to faster-whisper.
 - More REST tools in the same service (news headlines, sports scores, etc.), the
       same way `search_web` was added.
 
 ## 6. Open questions
 
-1. ~~Where should SearXNG + search-service run?~~ **Decided 2026-12-09: 192.168.1.11**
-   (`ssh voice`, user `alarm`, key auth). Arch Linux x86_64, 12 cores, 16 GB RAM
-   (~14.7 GB free), 135 GB disk free, Docker 29.10 + Compose 5.8, `alarm` in the
+1. ~~Where should SearXNG + search-service run?~~ **Decided 2026-12-09: the voice server**
+   (`ssh voice`, key auth). Arch Linux x86_64, 12 cores, 16 GB RAM
+   (~14.7 GB free), 135 GB disk free, Docker 29.10 + Compose 5.8, the ssh user in the
    `docker` group. It already runs faster-whisper (`lscr.io/linuxserver/faster-whisper:gpu`,
    model `medium`) from `/opt/faster-whisper` on port 10300. Ports 8080 and 8765
    are free. Deploy target: `/opt/voice-assistant-llm` (to match `/opt/faster-whisper`).

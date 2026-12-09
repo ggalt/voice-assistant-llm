@@ -1,5 +1,5 @@
-# Search backend for the HA voice assistant. Runs on 192.168.1.11 (ssh voice)
-# in /opt/voice-assistant-llm; deploy with scripts/deploy.sh.
+# Search backend for the HA voice assistant. Runs on the voice server, in
+# VOICE_REMOTE_DIR (see .env.example); deploy with scripts/deploy.sh.
 name: voice-assistant-llm
 
 services:

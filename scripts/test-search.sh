@@ -6,9 +6,11 @@
 #
 # Prints the spoken answer, whether Groq summarized it, and the round-trip time.
 set -euo pipefail
-URL="${SEARCH_URL:-http://192.168.1.11:8765}"
+. "$(dirname "$0")/localenv.sh"
+require_env SEARCH_URL VOICE_SSH_HOST VOICE_REMOTE_DIR
+URL="$SEARCH_URL"
 # Token from the env, else read from the server's .env (it never leaves the server otherwise).
-TOKEN="${SEARCH_TOKEN-$(ssh -o BatchMode=yes voice "sed -n 's/^SEARCH_TOKEN=//p' /opt/voice-assistant-llm/.env" 2>/dev/null || true)}"
+TOKEN="${SEARCH_TOKEN-$(ssh -n -o BatchMode=yes "$VOICE_SSH_HOST" "sed -n 's/^SEARCH_TOKEN=//p' '$VOICE_REMOTE_DIR/.env'" 2>/dev/null || true)}"
 
 ask() {
   local out

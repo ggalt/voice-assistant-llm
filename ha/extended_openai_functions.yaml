@@ -1,7 +1,7 @@
 # Tools for the Groq agent (Extended OpenAI Conversation "functions" option).
-# Applied by scripts/apply-agent.py, which fills in the Authorization header's
-# placeholder with the search service's token from the voice server. Never put
-# the real token here.
+# Applied by scripts/apply-agent.py, which fills in the placeholders: the search
+# service's URL from SEARCH_URL in .env, and the Authorization header's token from
+# the voice server. Never put the real values here.
 - spec:
     name: search_web
     description: >-
@@ -21,7 +21,7 @@
         - query
   function:
     type: rest
-    resource: http://192.168.1.11:8765/search
+    resource: "__SEARCH_URL__/search"
     method: POST
     timeout: 30
     headers:

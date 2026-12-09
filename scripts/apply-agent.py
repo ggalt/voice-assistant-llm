@@ -7,14 +7,16 @@
 Git is canonical for the agent's settings, which HA keeps in .storage:
   ha/agent_options.json              model, max_tokens, temperature, ...
   ha/system_prompt.jinja             the prompt
-  ha/extended_openai_functions.yaml  tools; __SEARCH_TOKEN__ is filled in from the
-                                     voice server's .env at apply time, never stored here
+  ha/extended_openai_functions.yaml  tools, with placeholders filled in at apply time:
+                                     __SEARCH_URL__ from SEARCH_URL in .env, and
+                                     __SEARCH_TOKEN__ from the voice server's .env
 
 The agent is the "conversation" subentry of the Extended OpenAI Conversation entry
 titled ENTRY_TITLE. It is changed with the subentry "reconfigure" flow, the same
 thing the UI's gear button does.
 """
 import difflib
+import re
 import json
 import os
 import pathlib
@@ -24,11 +26,16 @@ import urllib.request
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from ha_ws import HA_URL, TOKEN_FILE  # noqa: E402
+from localenv import require  # noqa: E402
+
+HA_SSH_HOST, VOICE_SSH_HOST, VOICE_REMOTE_DIR, SEARCH_URL = require(
+    "HA_SSH_HOST", "VOICE_SSH_HOST", "VOICE_REMOTE_DIR", "SEARCH_URL")
 
 DOMAIN = "extended_openai_conversation"
 ENTRY_TITLE = os.environ.get("AGENT_ENTRY_TITLE", "Groq")
 HA_DIR = pathlib.Path(__file__).resolve().parent.parent / "ha"
 TOKEN_PLACEHOLDER = "__SEARCH_TOKEN__"
+PLACEHOLDER_RE = re.compile(r"__[A-Z][A-Z0-9_]*__")
 HA_TOKEN = pathlib.Path(TOKEN_FILE).read_text().strip()
 
 
@@ -57,8 +64,8 @@ def find_agent():
 
 
 def search_token():
-    tok = subprocess.run(["ssh", "-o", "BatchMode=yes", "voice",
-                          "sed -n 's/^SEARCH_TOKEN=//p' /opt/voice-assistant-llm/.env"],
+    tok = subprocess.run(["ssh", "-n", "-o", "BatchMode=yes", VOICE_SSH_HOST,
+                          f"sed -n 's/^SEARCH_TOKEN=//p' '{VOICE_REMOTE_DIR}/.env'"],
                          capture_output=True, text=True, check=True).stdout.strip()
     if len(tok) < 32:
         sys.exit("could not read SEARCH_TOKEN from the voice server's .env")
@@ -71,13 +78,18 @@ def desired(token):
     funcs = (HA_DIR / "extended_openai_functions.yaml").read_text()
     if funcs.count(TOKEN_PLACEHOLDER) != 1:
         sys.exit(f"{TOKEN_PLACEHOLDER} must appear exactly once in extended_openai_functions.yaml")
-    opts["functions"] = funcs.replace(TOKEN_PLACEHOLDER, token)
+    funcs = funcs.replace(TOKEN_PLACEHOLDER, token).replace("__SEARCH_URL__", SEARCH_URL.rstrip("/"))
+    left = sorted(set(PLACEHOLDER_RE.findall(funcs + opts["prompt"])))
+    if left:
+        sys.exit(f"unfilled placeholders in ha/: {', '.join(left)}")
+    opts["functions"] = funcs
     return opts
 
 
 def current(entry_id, subentry_id):
     """The subentry's stored data, read over ssh (there is no read API for it)."""
-    raw = subprocess.run(["ssh", "-o", "BatchMode=yes", "ha", "cat /root/config/.storage/core.config_entries"],
+    raw = subprocess.run(["ssh", "-n", "-o", "BatchMode=yes", HA_SSH_HOST,
+                          "cat /root/config/.storage/core.config_entries"],
                          capture_output=True, text=True, check=True).stdout
     for e in json.loads(raw)["data"]["entries"]:
         if e["entry_id"] == entry_id:

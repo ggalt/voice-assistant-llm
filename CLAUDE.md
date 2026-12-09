@@ -18,15 +18,22 @@ A Groq-backed LLM fallback agent plus a web search tool for Home Assistant voice
 
 ## Hosts
 
-- **Search backend:** 192.168.1.11, `ssh voice` (user `alarm`, in the docker
+Addresses, ssh targets and paths are local settings in `.env` (gitignored; fields
+documented in `.env.example`), read by `scripts/localenv.sh` / `localenv.py`.
+Never write an IP address or username into a tracked file: the pre-commit hook
+(`scripts/check-secrets.sh`, enabled with `git config core.hooksPath .githooks`)
+refuses private IPs and secrets. In `ha/`, use a `__PLACEHOLDER__` that
+`apply-agent.py` fills in (`__SEARCH_URL__`, `__SEARCH_TOKEN__`).
+
+- **Search backend ("voice server"):** `VOICE_SSH_HOST` (user in the docker
   group, no passwordless sudo). Arch Linux, RTX 3050. Deploy dir
-  `/opt/voice-assistant-llm`. faster-whisper (HA's speech-to-text) runs there
+  `VOICE_REMOTE_DIR`. faster-whisper (HA's speech-to-text) runs there
   too, from `/opt/faster-whisper`: don't disturb it. No `rsync` or `git` on the
   server, so `deploy.sh` uses tar over ssh.
-- **Home Assistant:** HA OS 2026.12 at 192.168.1.189, `ssh ha`. HACS no longer
+- **Home Assistant:** HA OS 2026.12, `HA_URL`, ssh `HA_SSH_HOST`. HACS no longer
   exists (replaced in 2026.11 by the built-in Marketplace, websocket
   `marketplace/*`). `scripts/ha_ws.py` sends websocket commands with the token in
-  `~/.config/ha-voice-sync/token`.
+  `HA_TOKEN_FILE`.
 
 ## Rules
 
@@ -36,8 +43,8 @@ A Groq-backed LLM fallback agent plus a web search tool for Home Assistant voice
   server's `.env` straight into their destination, as `apply-agent.py` does.
 - Groq free tier (gpt-oss-20b): 8,000 tokens/minute. Pace tests about 20 s apart;
   bursts cause silent 429 retries and misleadingly slow replies.
-- Never commit `.env` or API keys. The Groq key lives only in the server's
-  `/opt/voice-assistant-llm/.env` and, later, in the HA integration.
+- Never commit `.env` or API keys. The Groq key lives only in the voice
+  server's `.env` (template `server.env.example`) and, later, in the HA integration.
 - `POST /search` requires the `SEARCH_TOKEN` bearer token (port 8765 is open to the
   LAN, and every search spends Groq quota). Keep the request-size and socket-timeout
   checks in `do_POST`.

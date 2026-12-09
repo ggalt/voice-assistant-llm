@@ -6,15 +6,18 @@
 #   scripts/deploy.sh status     container state and /health
 #   scripts/deploy.sh logs       last 50 lines of search-service's log
 #
-# The server has no rsync, so files are copied with tar over ssh. Only the files
+# Settings come from .env (VOICE_SSH_HOST, VOICE_REMOTE_DIR; see .env.example).
+# The server may have no rsync, so files are copied with tar over ssh. Only the files
 # listed in FILES are copied; the server's .env (secrets) is never overwritten.
-# On first deploy .env is created from .env.example; empty SEARXNG_SECRET and
-# SEARCH_TOKEN get random values (HA needs SEARCH_TOKEN: see README).
+# On first deploy the server's .env is created from server.env.example; empty
+# SEARXNG_SECRET and SEARCH_TOKEN get random values (HA needs SEARCH_TOKEN: see README).
 set -euo pipefail
 
-SSH_HOST="${VOICE_SSH_HOST:-voice}"
-REMOTE_DIR="${VOICE_REMOTE_DIR:-/opt/voice-assistant-llm}"
-FILES=(docker-compose.yml .env.example searxng search-service)
+. "$(dirname "$0")/localenv.sh"
+require_env VOICE_SSH_HOST VOICE_REMOTE_DIR
+SSH_HOST="$VOICE_SSH_HOST"
+REMOTE_DIR="$VOICE_REMOTE_DIR"
+FILES=(docker-compose.yml server.env.example searxng search-service)
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 die()  { echo "ERROR: $*" >&2; exit 1; }
@@ -49,7 +52,7 @@ case "${1:-}" in
 esac
 
 ssh "$SSH_HOST" "test -d '$REMOTE_DIR' && test -w '$REMOTE_DIR'" || die "$REMOTE_DIR is missing or not writable on $SSH_HOST. Create it once (needs your sudo password):
-  ssh -t $SSH_HOST 'sudo install -d -o alarm -g docker -m 775 $REMOTE_DIR'"
+  ssh -t $SSH_HOST 'sudo install -d -o \$(whoami) -g docker -m 775 $REMOTE_DIR'"
 
 [[ -z "$(git -C "$REPO" status --porcelain -- "${FILES[@]}" 2>/dev/null)" ]] \
   || echo "NOTE: deploying uncommitted changes in: $(git -C "$REPO" status --porcelain -- "${FILES[@]}" | awk '{print $2}' | xargs)"
@@ -62,7 +65,8 @@ remote "rm -rf searxng search-service"
 tar -C "$REPO" --exclude='__pycache__' -czf - "${FILES[@]}" | ssh "$SSH_HOST" "tar -C '$REMOTE_DIR' -xzf -"
 
 # Create .env if missing, and fill in any secret that's empty (keeps existing values).
-remote "umask 077 && { test -f .env || cp .env.example .env; }"
+remote "rm -f .env.example"   # the template's old name
+remote "umask 077 && { test -f .env || cp server.env.example .env; }"
 for var in SEARXNG_SECRET SEARCH_TOKEN; do
   if ! remote "grep -Eq '^$var=.+' .env"; then
     info "Generating $var in the server's .env"

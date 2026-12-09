@@ -7,7 +7,7 @@ Created 2026-12-09 with websocket `assist_pipeline/pipeline/create` (id
 |---|---|
 | Conversation agent | `conversation.extended_openai_conversation` (Groq, see `agent_options.json`) |
 | Prefer handling commands locally | **on** |
-| Speech-to-text | `stt.faster_whisper` (192.168.1.11:10300), `en` |
+| Speech-to-text | `stt.faster_whisper` (voice server, port 10300), `en` |
 | Text-to-speech | `tts.piper`, `en_GB`, voice `en_GB-alba-medium` |
 | Wake word | `wake_word.openwakeword`, `alexa` |
 

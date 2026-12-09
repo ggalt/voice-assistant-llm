@@ -8,8 +8,9 @@
 # Prints the spoken reply, the response type and the round-trip time. Only use
 # read-only questions: commands run for real.
 set -euo pipefail
-HA_URL="${HA_URL:-http://homeassistant.local:8123}"
-TOKEN="$(<"${HA_TOKEN_FILE:-$HOME/.config/ha-voice-sync/token}")"
+. "$(dirname "$0")/localenv.sh"
+require_env HA_URL HA_TOKEN_FILE
+TOKEN="$(<"$HA_TOKEN_FILE")"
 AGENT="${AGENT:-conversation.extended_openai_conversation}"
 [[ $# -gt 0 ]] || { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 

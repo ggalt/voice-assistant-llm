@@ -7,7 +7,7 @@
 
 Each argument is one command (without "id"). Output is a JSON list with one
 {"success", "result"|"error"} per command. Exits 1 if any command failed.
-Uses the long-lived token in ~/.config/ha-voice-sync/token (HAConfigs uses it too).
+Uses HA_URL and the long-lived token in HA_TOKEN_FILE, from .env (see .env.example).
 Standard library only: a minimal RFC 6455 client (text frames, no extensions).
 """
 import base64
@@ -18,8 +18,11 @@ import struct
 import sys
 import urllib.parse
 
-HA_URL = os.environ.get("HA_URL", "http://homeassistant.local:8123")
-TOKEN_FILE = os.path.expanduser(os.environ.get("HA_TOKEN_FILE", "~/.config/ha-voice-sync/token"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from localenv import require  # noqa: E402
+
+HA_URL, TOKEN_FILE = require("HA_URL", "HA_TOKEN_FILE")
+TOKEN_FILE = os.path.expanduser(TOKEN_FILE)
 
 
 class WS:

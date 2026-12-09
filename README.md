@@ -4,10 +4,48 @@ A cloud-LLM fallback agent and a web search tool for the Home Assistant voice
 satellites, based on <https://www.adamwolff.net/blog/voice-assistant>.
 See [PLAN.md](PLAN.md) for the design and the remaining phases.
 
+## Setup
+
+There are two settings files, both gitignored and never committed:
+
+| File | Where | What | Template |
+|---|---|---|---|
+| `.env` | this repo, on your computer | where things are: Home Assistant's URL and ssh target, the voice server's ssh target and folder, the search service URL | `.env.example` |
+| `.env` | the voice server, in `VOICE_REMOTE_DIR` | secrets: Groq key, `SEARCH_TOKEN`, SearXNG secret, model | `server.env.example` |
+
+1. **ssh access.** You need key-based ssh to Home Assistant (the Terminal & SSH
+   add-on, user `root`) and to the voice server (a user in its `docker` group).
+   Host aliases in `~/.ssh/config` keep `.env` short:
+   ```
+   Host ha
+       HostName <home-assistant-ip>
+       User root
+   Host voice
+       HostName <voice-server-ip>
+       User <your-user>
+   ```
+2. **A Home Assistant token.** Profile → Security → Long-lived access tokens.
+   Save it to a file, e.g. `~/.config/ha-voice-sync/token`, and `chmod 600` it.
+3. **The local `.env`.**
+   ```bash
+   cp .env.example .env && chmod 600 .env
+   $EDITOR .env    # replace every <placeholder>
+   ```
+   Scripts stop with a message naming any setting that is missing or still a
+   `<placeholder>`. A variable set in the environment overrides `.env`.
+4. **The pre-commit check** (once per clone), which refuses commits containing
+   API keys, tokens or private IP addresses:
+   ```bash
+   git config core.hooksPath .githooks
+   scripts/check-secrets.sh --all     # check the whole tree
+   ```
+5. **The server's `.env`** is created by the first `scripts/deploy.sh` (below);
+   you only add the Groq key to it.
+
 ## Search backend
 
-Runs on **192.168.1.11** (`ssh voice`) in `/opt/voice-assistant-llm`, next to
-faster-whisper (`/opt/faster-whisper`).
+Runs on the voice server (`VOICE_SSH_HOST`) in `VOICE_REMOTE_DIR`, with Docker
+Compose. Mine also runs faster-whisper (`/opt/faster-whisper`) for HA's speech-to-text.
 
 | Service | Port | What it does |
 |---|---|---|
@@ -31,8 +69,8 @@ Groq fails, it answers with the best result's snippet (`summarized: false`).
 ### Deploy
 
 ```bash
-# once: create the folder on the server (asks for alarm's sudo password)
-ssh -t voice 'sudo install -d -o alarm -g docker -m 775 /opt/voice-assistant-llm'
+# once: create the folder on the server (asks for your sudo password there)
+ssh -t voice 'sudo install -d -o $(whoami) -g docker -m 775 /opt/voice-assistant-llm'
 
 scripts/deploy.sh          # copy, build, start, wait for /health
 scripts/deploy.sh --pull   # also update the SearXNG image
@@ -40,11 +78,11 @@ scripts/deploy.sh status   # containers + /health
 scripts/deploy.sh logs     # search-service log (query, timings, errors)
 ```
 
-The first deploy creates the server's `.env` from `.env.example` and fills in
+The first deploy creates the server's `.env` from `server.env.example` and fills in
 random `SEARXNG_SECRET` and `SEARCH_TOKEN` values. Secrets live only there.
 Home Assistant needs `SEARCH_TOKEN` for its search function's `Authorization`
-header (`ssh voice "sed -n 's/^SEARCH_TOKEN=//p' /opt/voice-assistant-llm/.env"`).
-`test-search.sh` reads it the same way. To add the Groq key:
+header; `apply-agent.py` and `test-search.sh` read it from there over ssh, so it
+never has to be copied by hand. To add the Groq key:
 
 ```bash
 ssh voice 'nano /opt/voice-assistant-llm/.env'     # set GROQ_API_KEY=...
@@ -68,7 +106,8 @@ pushed with:
 ```bash
 scripts/apply-agent.py --diff   # how HA differs from ha/ (search token masked)
 scripts/apply-agent.py          # apply ha/agent_options.json, system_prompt.jinja,
-                                # extended_openai_functions.yaml
+                                # extended_openai_functions.yaml (filling in
+                                # __SEARCH_URL__ and __SEARCH_TOKEN__)
 ```
 
 Never edit the agent's settings in the UI without copying the change back here.
