@@ -117,6 +117,11 @@ on the Docker host). HAConfigs is public.
 
 ## 5. Phases
 
+**Where things stand (end of 2026-12-09):** Phases 0–4 and 6 are done, and both
+satellites use "Local + LLM". Still open: the voice tests in Phase 5 (regression,
+new questions, latency) and the one-week check in Phase 7 (Groq usage and misroutes
+in the pipeline debug logs, around 2026-12-16).
+
 ### Phase 0: Decisions and accounts
 - [x] Search backend host: the voice server (`ssh voice`), SSH key set up 2026-12-09.
 - [x] Groq account and key (2026-12-09). `llama-3.1-8b-instant` is retired; using
@@ -128,6 +133,11 @@ on the Docker host). HAConfigs is public.
 
 ### Phase 1: Project scaffold
 - [x] `git init`, `.gitignore`, README.md, CLAUDE.md (2026-12-09).
+- [x] Public on GitHub (ggalt/voice-assistant-llm, 2026-12-09), MIT license.
+      Hosts and users moved out of tracked files: scripts read a gitignored `.env`
+      (fields in `.env.example`), `ha/` uses `__SEARCH_URL__`, and the pre-commit
+      hook `scripts/check-secrets.sh` refuses secrets and private IPs. HAConfigs
+      and waveshare-esp32-p4-7b got the same setup and license.
 
 ### Phase 2: Search backend
 - [x] `searxng/settings.yml`: JSON format on, limiter off (LAN only), safe search,
