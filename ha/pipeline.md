@@ -28,7 +28,7 @@ So adding an automation or custom sentence takes that phrasing away from the LLM
 | Satellite | Assistant select | Pipeline |
 |---|---|---|
 | Kitchen Echo (HA Voice PE) | `select.home_assistant_voice_09dcab_assistant` | **Local + LLM** (since 2026-12-09) |
-| Waveshare ESP32-P4 panel | `select.waveshare_esp32_p4_wifi6_touch_lcd_7b_assistant` | Local |
+| Waveshare ESP32-P4 panel | `select.waveshare_esp32_p4_wifi6_touch_lcd_7b_assistant` | **Local + LLM** (since 2026-12-09) |
 
 **Rollback:** set the satellite's assistant select back to `Local`.
 

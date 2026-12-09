@@ -288,7 +288,9 @@ on the Docker host). HAConfigs is public.
       new automation sentence takes priority over the LLM.
 
 ### Phase 7: Rollout
-- [ ] Switch the Waveshare panel to "Local + LLM" (the Kitchen Echo is already on it).
+- [x] Waveshare panel switched to "Local + LLM" (2026-12-09). The panel itself
+      has been off the network since 11:26 that day (192.168.1.209 unreachable),
+      so the setting applies when it reconnects. Not yet tested on the panel.
 - [ ] Keep "Local" as the rollback. After a week, check the Groq usage and the
       pipeline debug logs for misroutes.
 
