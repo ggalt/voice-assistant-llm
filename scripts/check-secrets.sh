@@ -14,7 +14,8 @@
 #
 # A line containing "check-secrets: allow" is skipped. To bypass the hook once,
 # when you are sure: git commit --no-verify
-# The same script is in HAConfigs and voice-assistant-llm; keep them in sync.
+# The same script is in HAConfigs, voice-assistant-llm and waveshare-esp32-p4-7b;
+# keep them in sync.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
