@@ -265,6 +265,18 @@ on the Docker host). HAConfigs is public.
       - Known limit: a question whose answer isn't in any result can still be
         answered from a stale page. 120b usually says it couldn't find it instead.
 
+- [x] **Voice test on the Kitchen Echo** (2026-12-09).
+      - Piper read "29‑13" (U+2011 from the agent's rewording) as two separate
+        numbers. Both prompts now ask for "29 to 13" and plain ASCII punctuation.
+      - The agent once answered "most recent Super Bowl" from memory (Chiefs,
+        wrong). Its prompt now says its knowledge is out of date and lists what
+        must always be searched; temperature lowered to 0.2.
+        Retest: 16 of 16 searched.
+      - The agent turned the search service's honest "couldn't find the next
+        Winter Olympics" into "Milan" when shortening it. It now repeats search
+        answers word for word.
+      - One "token length (400) exceeded" reply: agent max_tokens raised to 800.
+
 ### Phase 6: HAConfigs additions
 - [ ] (Recommended) Add `packages/` support to HAConfigs and `ha-voice-sync.sh`,
       with `packages/web_search.yaml` holding the `rest_command.web_search`.
