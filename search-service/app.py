@@ -4,6 +4,8 @@ POST /search {"query": "..."} -> {"status": "ok"|"error", "message": "<speakable
                                   "sources": [...], "summarized": true|false}
 GET  /health                  -> {"status": "ok", "searxng": bool, "groq": bool}
 
+POST /search needs "Authorization: Bearer $SEARCH_TOKEN" when SEARCH_TOKEN is set.
+
 Searches SearXNG (JSON API), then asks Groq (OpenAI-compatible chat API) to answer the
 question in one or two spoken sentences from the top results. Without a Groq key, or
 when Groq fails, it falls back to the best result's snippet. `message` is always text
@@ -13,6 +15,7 @@ Standard library only: low traffic (a few requests a day) needs no framework.
 """
 
 import datetime
+import hmac
 import json
 import logging
 import os
@@ -31,6 +34,10 @@ TOP_RESULTS = int(os.environ.get("TOP_RESULTS", "5"))
 SEARCH_TIMEOUT = float(os.environ.get("SEARCH_TIMEOUT", "8"))
 LLM_TIMEOUT = float(os.environ.get("LLM_TIMEOUT", "10"))
 PORT = int(os.environ.get("PORT", "8765"))
+# Shared secret HA sends as "Authorization: Bearer <token>". Port 8765 is on the
+# LAN, and every search spends Groq quota. Empty = no auth (local testing only).
+SEARCH_TOKEN = os.environ.get("SEARCH_TOKEN", "").strip()
+MAX_BODY = 10_000
 TZ_NAME = os.environ.get("TZ", "UTC")
 
 log = logging.getLogger("search-service")
@@ -177,6 +184,7 @@ def handle_health():
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "voice-search/1.0"
+    timeout = 15          # seconds; drops clients that stall mid-request
 
     def _send(self, code, obj):
         body = json.dumps(obj).encode()
@@ -195,9 +203,19 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path.rstrip("/") != "/search":
             return self._send(404, {"status": "error", "message": "not found"})
+        if SEARCH_TOKEN:
+            sent = self.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+            if not hmac.compare_digest(sent.encode(), SEARCH_TOKEN.encode()):
+                log.warning("rejected /search from %s: bad or missing token", self.client_address[0])
+                return self._send(401, {"status": "error", "message": "Web search isn't authorized."})
         try:
-            length = min(int(self.headers.get("Content-Length", 0)), 10_000)
-            query = str(json.loads(self.rfile.read(length) or b"{}").get("query", "")).strip()
+            length = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            length = -1
+        if not 0 < length <= MAX_BODY:     # also stops read(-1), which waits for EOF
+            return self._send(400, {"status": "error", "message": "I didn't catch what to search for."})
+        try:
+            query = str(json.loads(self.rfile.read(length)).get("query", "")).strip()
         except (ValueError, AttributeError):
             query = ""
         if not query:
@@ -211,8 +229,9 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
                         format="%(asctime)s %(levelname)s %(message)s")
-    log.info("listening on :%d, searxng=%s, groq=%s model=%s",
-             PORT, SEARXNG_URL, "configured" if GROQ_API_KEY else "NOT configured", GROQ_MODEL)
+    log.info("listening on :%d, searxng=%s, groq=%s model=%s, auth=%s",
+             PORT, SEARXNG_URL, "configured" if GROQ_API_KEY else "NOT configured", GROQ_MODEL,
+             "token" if SEARCH_TOKEN else "NONE")
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
 
 

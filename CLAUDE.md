@@ -29,6 +29,9 @@ A Groq-backed LLM fallback agent plus a web search tool for Home Assistant voice
 
 - Never commit `.env` or API keys. The Groq key lives only in the server's
   `/opt/voice-assistant-llm/.env` and, later, in the HA integration.
+- `POST /search` requires the `SEARCH_TOKEN` bearer token (port 8765 is open to the
+  LAN, and every search spends Groq quota). Keep the request-size and socket-timeout
+  checks in `do_POST`.
 - `search-service` uses only the Python standard library. Keep it that way
   unless there's a real need.
 - `message` in every `/search` response must be speakable text (HA reads it

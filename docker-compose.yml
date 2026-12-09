@@ -28,6 +28,7 @@ services:
     environment:
       - SEARXNG_URL=http://searxng:8080
       - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - SEARCH_TOKEN=${SEARCH_TOKEN:?set SEARCH_TOKEN in .env}
       - GROQ_MODEL=${GROQ_MODEL:-llama-3.1-8b-instant}
       - TZ=${TZ:-America/New_York}
       - LOG_LEVEL=${LOG_LEVEL:-INFO}

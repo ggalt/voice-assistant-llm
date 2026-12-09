@@ -7,11 +7,14 @@
 # Prints the spoken answer, whether Groq summarized it, and the round-trip time.
 set -euo pipefail
 URL="${SEARCH_URL:-http://192.168.1.11:8765}"
+# Token from the env, else read from the server's .env (it never leaves the server otherwise).
+TOKEN="${SEARCH_TOKEN-$(ssh -o BatchMode=yes voice "sed -n 's/^SEARCH_TOKEN=//p' /opt/voice-assistant-llm/.env" 2>/dev/null || true)}"
 
 ask() {
   local out
   out="$(python3 -c 'import json,sys; print(json.dumps({"query": sys.argv[1]}))' "$1" |
     curl -sS -m 30 -w '\n%{http_code} %{time_total}' -H 'Content-Type: application/json' \
+         ${TOKEN:+-H "Authorization: Bearer $TOKEN"} \
          --data-binary @- "$URL/search")"
   python3 -c '
 import json, sys

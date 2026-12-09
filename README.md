@@ -12,7 +12,7 @@ faster-whisper (`/opt/faster-whisper`).
 | Service | Port | What it does |
 |---|---|---|
 | `searxng` | 127.0.0.1:8080 (server-local only) | Metasearch engine, JSON API enabled in `searxng/settings.yml` |
-| `search-service` | 8765 (LAN) | `POST /search {"query": ...}` → `{"status", "message", "summarized", "sources"}`; `GET /health` |
+| `search-service` | 8765 (LAN) | `POST /search {"query": ...}` with `Authorization: Bearer $SEARCH_TOKEN` → `{"status", "message", "summarized", "sources"}`; `GET /health` (no token) |
 
 `search-service` (`search-service/app.py`, Python standard library only) takes
 the top 5 SearXNG results and asks Groq for a one- or two-sentence spoken answer.
@@ -31,8 +31,11 @@ scripts/deploy.sh status   # containers + /health
 scripts/deploy.sh logs     # search-service log (query, timings, errors)
 ```
 
-The first deploy creates the server's `.env` from `.env.example` with a random
-`SEARXNG_SECRET`. Secrets live only there. To add the Groq key:
+The first deploy creates the server's `.env` from `.env.example` and fills in
+random `SEARXNG_SECRET` and `SEARCH_TOKEN` values. Secrets live only there.
+Home Assistant needs `SEARCH_TOKEN` for its search function's `Authorization`
+header (`ssh voice "sed -n 's/^SEARCH_TOKEN=//p' /opt/voice-assistant-llm/.env"`).
+`test-search.sh` reads it the same way. To add the Groq key:
 
 ```bash
 ssh voice 'nano /opt/voice-assistant-llm/.env'     # set GROQ_API_KEY=...

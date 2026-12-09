@@ -8,7 +8,8 @@
 #
 # The server has no rsync, so files are copied with tar over ssh. Only the files
 # listed in FILES are copied; the server's .env (secrets) is never overwritten.
-# On first deploy .env is created from .env.example with a random SEARXNG_SECRET.
+# On first deploy .env is created from .env.example; empty SEARXNG_SECRET and
+# SEARCH_TOKEN get random values (HA needs SEARCH_TOKEN: see README).
 set -euo pipefail
 
 SSH_HOST="${VOICE_SSH_HOST:-voice}"
@@ -58,11 +59,15 @@ info "Copying files to $SSH_HOST:$REMOTE_DIR"
 remote "rm -rf searxng search-service"
 tar -C "$REPO" --exclude='__pycache__' -czf - "${FILES[@]}" | ssh "$SSH_HOST" "tar -C '$REMOTE_DIR' -xzf -"
 
-if ! ssh "$SSH_HOST" "test -f '$REMOTE_DIR/.env'"; then
-  info "Creating .env with a new SEARXNG_SECRET (add GROQ_API_KEY there later)"
-  secret="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
-  remote "umask 077 && sed 's/^SEARXNG_SECRET=.*/SEARXNG_SECRET=$secret/' .env.example > .env"
-fi
+# Create .env if missing, and fill in any secret that's empty (keeps existing values).
+remote "umask 077 && { test -f .env || cp .env.example .env; }"
+for var in SEARXNG_SECRET SEARCH_TOKEN; do
+  if ! remote "grep -Eq '^$var=.+' .env"; then
+    info "Generating $var in the server's .env"
+    val="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+    remote "grep -q '^$var=' .env && sed -i 's/^$var=.*/$var=$val/' .env || echo '$var=$val' >> .env"
+  fi
+done
 remote "chmod 600 .env"
 
 [[ "${1:-}" == "--pull" ]] && { info "Pulling images"; remote "docker compose pull searxng"; }
