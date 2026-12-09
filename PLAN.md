@@ -119,9 +119,10 @@ on the Docker host). HAConfigs is public.
 
 ### Phase 0: Decisions and accounts
 - [x] Search backend host: 192.168.1.11 (`ssh voice`), SSH key set up 2026-12-09.
-- [ ] Create a Groq account and API key at <https://console.groq.com>. Check
-      that `llama-3.1-8b-instant` still exists, and check the current free-tier
-      limits (the blog gave 30 req/min, 14,400 req/day; a search costs 2 calls).
+- [x] Groq account and key (2026-12-09). `llama-3.1-8b-instant` is retired; using
+      `openai/gpt-oss-20b` (see Phase 2).
+- [ ] Check `openai/gpt-oss-20b`'s free-tier limits at console.groq.com → Limits
+      (a voice search costs 2 calls).
 - [ ] Check that the latest Extended OpenAI Conversation release supports HA
       2026.12 (README and open issues). If not, use the fallback in Q2.
 
