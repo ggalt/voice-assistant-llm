@@ -290,7 +290,11 @@ on the Docker host). HAConfigs is public.
 ### Phase 7: Rollout
 - [x] Waveshare panel switched to "Local + LLM" (2026-12-09). The panel itself
       has been off the network since 11:26 that day (192.168.1.209 unreachable),
-      so the setting applies when it reconnects. Not yet tested on the panel.
+      so the setting applies when it reconnects. Back online later that day; text
+      tests through its pipeline passed. Shopping list, lists, timer status and
+      "where am I" ("the Office") were handled locally. A conversion (0.2 s) and
+      the most recent Super Bowl (search, 1.8 s) went to Groq. Weather, time and
+      music were skipped: they change the panel's screen.
 - [ ] Keep "Local" as the rollback. After a week, check the Groq usage and the
       pipeline debug logs for misroutes.
 
