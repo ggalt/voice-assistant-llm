@@ -234,8 +234,18 @@ on the Docker host). HAConfigs is public.
 - [ ] **Latency:** time wake → reply for a local command, a plain LLM answer
       and a search answer. Aim for under 3 s for a search answer. If it's slow,
       try a smaller SearXNG engine set or a different Groq model.
-- [ ] **Tool-calling reliability:** try ~20 questions. If `gpt-oss-20b` skips or
-      misuses the tool, compare `openai/gpt-oss-120b` and `qwen/qwen3.8-27b`.
+- [x] **Tool-calling reliability** (2026-12-09, 20 questions through "Local + LLM"
+      as the Kitchen Echo, 25 s apart): **20/20 routed correctly.** All 13 questions
+      that need current or local facts searched, once each. None of the 7
+      conversions, math, spelling, definitions and trivia questions searched. No
+      errors and no rate limiting. Searches took 1.5–2.5 s end to end; direct
+      answers 0.25–0.45 s.
+      - Weak answer: "when is the next SpaceX launch" named the mission, not the
+        date.
+      - "Latest Artemis news" ran to three sentences.
+      - The agent's replies use non-breaking hyphens ("111‑97", "NROL‑53");
+        check by ear that Piper reads them well.
+      - Facts weren't independently checked.
 
 ### Phase 6: HAConfigs additions
 - [ ] (Recommended) Add `packages/` support to HAConfigs and `ha-voice-sync.sh`,
