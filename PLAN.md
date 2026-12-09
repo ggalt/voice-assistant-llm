@@ -142,9 +142,10 @@ on the Docker host). HAConfigs is public.
 - [x] `scripts/deploy.sh` (tar over ssh, makes `.env` on first run, waits for
       health) and `scripts/test-search.sh`. Local test 2026-12-09: searches took
       0.3–1.0 s, unsummarized.
-- [ ] Create `/opt/voice-assistant-llm` on the server (sudo), deploy, and run
-      `scripts/test-search.sh` against 192.168.1.11 (from this machine; HA
-      reaches it the same way).
+- [x] Deployed to `/opt/voice-assistant-llm` on 192.168.1.11 (2026-12-09).
+      `POST /search` needs the `SEARCH_TOKEN` bearer token from the server's `.env`
+      (HA's function must send it). SearXNG isn't reachable from the LAN. HA can
+      reach `http://192.168.1.11:8765`. Unsummarized answers take 0.3–0.7 s.
 - [ ] Add `GROQ_API_KEY` to the server's `.env`, redeploy. Pass: short, correct
       spoken answers in under ~3 s.
 
