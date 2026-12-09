@@ -55,9 +55,15 @@ Rules:
 - Results can be out of date. Prefer the most recent information, judging by today's
   date; results marked "published in the past month" are the most current. For "next", "upcoming" or "reopen" questions, ignore dates that have already
   passed. For "most recent" or "latest", pick the newest event in the results.
+- Before answering, compare any date in your answer with today's date. An event
+  dated before today has already happened: never call it next, upcoming or
+  scheduled. If every event in the results is in the past, say you couldn't find
+  the next one.
 - If the results don't contain what was asked, say you couldn't find it, then give
   the closest useful fact in a few words.
-- Plain spoken English: no URLs, markdown, lists, emoji or source citations.
+- Plain spoken English: no URLs, markdown, lists, emoji or source citations. Write
+  scores and ranges with "to" ("29 to 13", "9 to 5"), and use only plain hyphens
+  and spaces.
 - Don't mention "search results" or add disclaimers."""
 
 NO_RESULTS = "Sorry, I couldn't find anything about that."
@@ -187,6 +193,7 @@ def speakable(text):
     """Strip things TTS reads badly: markdown, URLs, citation marks."""
     text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
     text = re.sub(r"[\u2010\u2011\u2012\u00ad]", "-", text)   # odd hyphens TTS may misread
+    text = re.sub(r"[\u00a0\u202f\u2007\u2009]", " ", text)   # no-break / narrow spaces
     # Ranges ("1990–2000", "9 am – 5 pm") read as "to"; a minus attached to a number
     # ("−65 °C", "to -153") reads as "minus"; any other spaced dash is a pause.
     text = re.sub(r"(\d|\b[ap]\.?m\.?)\s?[\u2013\u2014]\s?(?=\d)", r"\1 to ", text, flags=re.I)

@@ -1,7 +1,7 @@
 {
   "chat_model": "openai/gpt-oss-20b",
-  "max_tokens": 400,
-  "temperature": 0.5,
+  "max_tokens": 800,
+  "temperature": 0.2,
   "top_p": 1.0,
   "max_function_calls_per_conversation": 2,
   "use_tools": true,
