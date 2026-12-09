@@ -14,6 +14,7 @@ that can be spoken as-is, also on errors, because HA reads it straight to Piper.
 Standard library only: low traffic (a few requests a day) needs no framework.
 """
 
+import concurrent.futures
 import datetime
 import hmac
 import json
@@ -29,8 +30,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 SEARXNG_URL = os.environ.get("SEARXNG_URL", "http://searxng:8080").rstrip("/")
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "").strip()
 GROQ_BASE_URL = os.environ.get("GROQ_BASE_URL", "https://api.groq.com/openai/v1").rstrip("/")
-GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b")
+GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
 TOP_RESULTS = int(os.environ.get("TOP_RESULTS", "5"))
+RECENT_RESULTS = int(os.environ.get("RECENT_RESULTS", "3"))   # from a past-month search
+GROQ_REASONING_EFFORT = os.environ.get("GROQ_REASONING_EFFORT", "low")
 SEARCH_TIMEOUT = float(os.environ.get("SEARCH_TIMEOUT", "8"))
 LLM_TIMEOUT = float(os.environ.get("LLM_TIMEOUT", "10"))
 PORT = int(os.environ.get("PORT", "8765"))
@@ -45,9 +48,16 @@ log = logging.getLogger("search-service")
 SYSTEM_PROMPT = """You answer questions for a voice assistant. Your answer is read aloud.
 Today is {today}.
 Rules:
-- Answer in one or two short sentences, using only the search results below.
+- Answer in one or two short, complete sentences, using only the search results below.
+- Start with exactly what was asked (a date or time for "when", a place for "where",
+  a number for "how much" or "how many", a name for "who"), inside a complete sentence:
+  "The library opens at nine tomorrow morning." rather than just "9 a.m."
+- Results can be out of date. Prefer the most recent information, judging by today's
+  date; results marked "published in the past month" are the most current. For "next", "upcoming" or "reopen" questions, ignore dates that have already
+  passed. For "most recent" or "latest", pick the newest event in the results.
+- If the results don't contain what was asked, say you couldn't find it, then give
+  the closest useful fact in a few words.
 - Plain spoken English: no URLs, markdown, lists, emoji or source citations.
-- If the results don't answer the question, say you couldn't find a clear answer.
 - Don't mention "search results" or add disclaimers."""
 
 NO_RESULTS = "Sorry, I couldn't find anything about that."
@@ -75,9 +85,12 @@ def http_json(url, *, data=None, headers=None, timeout):
         raise UpstreamError(f"{url.split('?')[0]}: {e}") from e
 
 
-def searxng_search(query):
+def searxng_search(query, time_range=None, limit=TOP_RESULTS):
     """Return (answers, results) from SearXNG; results are trimmed dicts."""
-    params = urllib.parse.urlencode({"q": query, "format": "json", "language": "en", "safesearch": 1})
+    q = {"q": query, "format": "json", "language": "en", "safesearch": 1}
+    if time_range:
+        q["time_range"] = time_range
+    params = urllib.parse.urlencode(q)
     data = http_json(f"{SEARXNG_URL}/search?{params}", timeout=SEARCH_TIMEOUT)
     answers = [a.get("answer", "") if isinstance(a, dict) else str(a) for a in data.get("answers", [])]
     answers = [clean(a) for a in answers if a]
@@ -92,16 +105,44 @@ def searxng_search(query):
             continue
         results.append({"title": clean(r.get("title", "")), "content": content[:500],
                         "url": r.get("url", ""), "date": r.get("publishedDate") or ""})
-        if len(results) >= TOP_RESULTS:
+        if len(results) >= limit:
             break
     return answers, results
+
+
+def search_with_recent(query):
+    """Normal search plus a past-month search, run in parallel.
+
+    Pages about past events often outrank current ones ("when does Sonora Pass
+    reopen" in December finds April's reopening; the past month has "closed for
+    the season"). Recent results come first, marked; duplicates are dropped. Only
+    some engines support time_range, so the normal search stays the backbone, and
+    a failed recent search is ignored.
+    """
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        normal = pool.submit(searxng_search, query)
+        recent = pool.submit(searxng_search, query, "month", RECENT_RESULTS)
+        answers, results = normal.result()           # its errors propagate
+        try:
+            _, recent_results = recent.result()
+        except UpstreamError as e:
+            log.warning("recent search failed, using normal results only: %s", e)
+            recent_results = []
+    seen = set()
+    merged = []
+    for r in [dict(r, recent=True) for r in recent_results] + results:
+        if r["url"] not in seen:
+            seen.add(r["url"])
+            merged.append(r)
+    return answers, merged
 
 
 def groq_answer(query, answers, results):
     lines = [f"Direct answer: {a}" for a in answers]
     for i, r in enumerate(results, 1):
         date = f" ({r['date'][:10]})" if r["date"] else ""
-        lines.append(f"[{i}] {r['title']}{date}: {r['content']}")
+        tag = " [published in the past month]" if r.get("recent") else ""
+        lines.append(f"[{i}]{tag} {r['title']}{date}: {r['content']}")
     today = datetime.datetime.now().strftime("%A, %B %-d, %Y")
     payload = {
         "model": GROQ_MODEL,
@@ -124,7 +165,7 @@ def reasoning_params(model):
     """Groq's current text models all reason before answering (2026-12-09:
     llama-3.1-8b-instant is gone). Keep it brief and leave it out of the reply."""
     if "gpt-oss" in model:
-        return {"reasoning_effort": "low", "include_reasoning": False}
+        return {"reasoning_effort": GROQ_REASONING_EFFORT, "include_reasoning": False}
     if "qwen" in model:
         return {"reasoning_effort": "none"}
     return {}
@@ -161,7 +202,7 @@ def speakable(text):
 def handle_search(query):
     t0 = time.monotonic()
     try:
-        answers, results = searxng_search(query)
+        answers, results = search_with_recent(query)
     except UpstreamError as e:
         log.error("searxng failed: %s", e)
         return 502, {"status": "error", "message": SEARCH_DOWN}

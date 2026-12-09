@@ -14,9 +14,17 @@ faster-whisper (`/opt/faster-whisper`).
 | `searxng` | 127.0.0.1:8080 (server-local only) | Metasearch engine, JSON API enabled in `searxng/settings.yml` |
 | `search-service` | 8765 (LAN) | `POST /search {"query": ...}` with `Authorization: Bearer $SEARCH_TOKEN` → `{"status", "message", "summarized", "sources"}`; `GET /health` (no token) |
 
-`search-service` (`search-service/app.py`, Python standard library only) takes
-the top 5 SearXNG results and asks Groq (`openai/gpt-oss-20b`, set by `GROQ_MODEL`
-in `.env`) for a one- or two-sentence spoken answer.
+`search-service` (`search-service/app.py`, Python standard library only) runs two
+SearXNG searches in parallel: a normal one and one limited to the past month. It
+gives Groq up to 3 recent results (marked as recent) plus the normal top 5, and
+asks it (`openai/gpt-oss-120b` at low reasoning effort, set by `GROQ_MODEL` /
+`GROQ_REASONING_EFFORT` in `.env`) for a one- or two-sentence spoken answer that
+leads with what was asked. The HA agent itself uses `gpt-oss-20b`; Groq's rate
+limits are per model, so the two don't share a budget.
+
+SearXNG's default web engines (duckduckgo, google cse) are unreliable from this
+network, so `searxng/settings.yml` also enables brave, bing and yahoo. `deploy.sh`
+restarts searxng when that file changes.
 `message` is always speakable, including errors. Without `GROQ_API_KEY`, or if
 Groq fails, it answers with the best result's snippet (`summarized: false`).
 

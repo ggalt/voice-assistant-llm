@@ -54,6 +54,8 @@ ssh "$SSH_HOST" "test -d '$REMOTE_DIR' && test -w '$REMOTE_DIR'" || die "$REMOTE
 [[ -z "$(git -C "$REPO" status --porcelain -- "${FILES[@]}" 2>/dev/null)" ]] \
   || echo "NOTE: deploying uncommitted changes in: $(git -C "$REPO" status --porcelain -- "${FILES[@]}" | awk '{print $2}' | xargs)"
 
+settings_sum() { ssh "$SSH_HOST" "md5sum '$REMOTE_DIR/searxng/settings.yml' 2>/dev/null | cut -d' ' -f1"; }
+before_settings="$(settings_sum)"
 info "Copying files to $SSH_HOST:$REMOTE_DIR"
 # Remove the copied folders first so files deleted locally disappear on the server.
 remote "rm -rf searxng search-service"
@@ -73,4 +75,9 @@ remote "chmod 600 .env"
 [[ "${1:-}" == "--pull" ]] && { info "Pulling images"; remote "docker compose pull searxng"; }
 info "Building and starting containers"
 remote "docker compose up -d --build --remove-orphans"
+# settings.yml is a bind mount: compose doesn't recreate searxng when it changes.
+if [[ -n "$before_settings" && "$before_settings" != "$(settings_sum)" ]]; then
+  info "searxng/settings.yml changed: restarting searxng"
+  remote "docker compose restart searxng"
+fi
 wait_healthy

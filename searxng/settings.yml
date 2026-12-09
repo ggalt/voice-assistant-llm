@@ -23,3 +23,17 @@ search:
 
 ui:
   static_use_hash: true
+
+# Web engines. SearXNG 2026.12 enables only duckduckgo and google cse for general
+# search; from this network (tested 2026-12-09) duckduckgo often returns a CAPTCHA and
+# google cse gets suspended, which left searches with no results or a single source.
+# brave, bing and yahoo worked; qwant and google returned "access denied".
+engines:
+  - name: brave
+    disabled: false
+  - name: bing
+    disabled: false
+  - name: yahoo
+    disabled: false
+  - name: google cse
+    disabled: true
