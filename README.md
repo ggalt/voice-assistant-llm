@@ -49,3 +49,28 @@ scripts/deploy.sh                                  # recreates the container wit
 scripts/test-search.sh                        # /health + sample questions
 scripts/test-search.sh "who won last night"   # one question, with timing
 ```
+
+## Home Assistant agent
+
+The conversation agent is Extended OpenAI Conversation 2.0.3 (installed from
+Settings → Marketplace). Its config entry is titled "Groq", and the agent is
+`conversation.extended_openai_conversation`. Its settings live in git and are
+pushed with:
+
+```bash
+scripts/apply-agent.py --diff   # how HA differs from ha/ (search token masked)
+scripts/apply-agent.py          # apply ha/agent_options.json, system_prompt.jinja,
+                                # extended_openai_functions.yaml
+```
+
+Never edit the agent's settings in the UI without copying the change back here.
+
+```bash
+scripts/test-conversation.sh "who won the world series"      # ask the Groq agent
+AGENT=conversation.home_assistant scripts/test-conversation.sh "..."
+scripts/ha_ws.py '{"type": "assist_pipeline/pipeline/list"}'  # any websocket command
+```
+
+Groq's free tier allows 8,000 tokens/minute for gpt-oss-20b. A search question
+uses about three calls, so leave ~20 s between test questions. Over the limit,
+replies get slow (silent retries) rather than failing.

@@ -30,7 +30,7 @@ this Home Assistant system. Written 2026-12-09.
 | Pipeline | "Local": built-in HA agent, **Prefer handling commands locally = on** |
 | Satellites | Waveshare ESP32-P4 7B, Kitchen Echo (HA Voice PE), officepi: all on "Local" |
 | Custom commands | conversation-trigger automations and custom sentences in `~/HAProjects/HAConfigs` (music, AnyList, timers, lights, weather, utilities) |
-| HACS | **not installed** (only `custom_components/simple_timer`) |
+| HACS | replaced in HA 2026.11 by the built-in Marketplace, which only had `simple_timer` installed |
 | LLM agent | **none** |
 | Entities exposed to Assist | **0** (current commands are all automations, which don't need exposure) |
 
@@ -121,10 +121,10 @@ on the Docker host). HAConfigs is public.
 - [x] Search backend host: 192.168.1.11 (`ssh voice`), SSH key set up 2026-12-09.
 - [x] Groq account and key (2026-12-09). `llama-3.1-8b-instant` is retired; using
       `openai/gpt-oss-20b` (see Phase 2).
-- [ ] Check `openai/gpt-oss-20b`'s free-tier limits at console.groq.com → Limits
-      (a voice search costs 2 calls).
-- [ ] Check that the latest Extended OpenAI Conversation release supports HA
-      2026.12 (README and open issues). If not, use the fallback in Q2.
+- [x] Free-tier limits for gpt-oss-20b: 8,000 tokens/min, 1,000 requests/day
+      (from Groq's rate-limit headers; see Phase 3).
+- [x] Check that the latest Extended OpenAI Conversation release supports HA
+      2026.12 (README and open issues): 2.0.3 needs ≥ 2026.10, OK.
 
 ### Phase 1: Project scaffold
 - [x] `git init`, `.gitignore`, README.md, CLAUDE.md (2026-12-09).
@@ -155,26 +155,54 @@ on the Docker host). HAConfigs is public.
       usually fastest, at ~0.3 s per summary. Search answers now take 0.5–1.6 s end
       to end. Answers that don't come from search get "I couldn't find a clear answer."
 
-### Phase 3: HA agent
-- [ ] Install HACS (one-time GitHub device login). **Restart HA**. This clears
-      in-memory voice timers, so do it when no timers are running.
-- [ ] HACS → add the custom repo `jekalmin/extended_openai_conversation`
-      (Integration) → install → restart HA.
-- [ ] Add the integration: API key = Groq key, base URL
-      `https://api.groq.com/openai/v1`, model **`openai/gpt-oss-20b`** (the blog's
-      `llama-3.1-8b-instant` is retired). Check whether Extended OpenAI can send
-      `reasoning_effort: low`; if not, check that the default reasoning effort
-      doesn't add noticeable latency. Also check that tool calls work with this
-      model.
-- [ ] Options: paste `ha/system_prompt.jinja` (short spoken answers, use
-      `search_web` for anything current or factual it isn't sure of, never
-      invent device actions) and `ha/extended_openai_functions.yaml`
-      (`search_web`, `type: rest`, POST to `http://<host>:8765/search`, timeout
-      60, `headers: Authorization: Bearer <SEARCH_TOKEN>`,
-      `value_template: "{{ value_json.message }}"`). Remove the default
-      `execute_services` function for now (no device control yet).
-- [ ] `scripts/test-conversation.sh "what's the population of Vermont"` with
-      `agent_id` set to the new agent replies sensibly.
+### Phase 3: HA agent (done 2026-12-09)
+- [x] **HACS is gone:** HA 2026.11 replaced it with the built-in **Marketplace**
+      (Settings → Marketplace), and the HACS installer refuses to run on 2026.11+.
+      The Marketplace was already set up here: GitHub connected, warning accepted
+      on 2026-11-23. Extended OpenAI Conversation is in its catalogue, so no custom
+      repository was needed.
+- [x] Installed **Extended OpenAI Conversation 2.0.3**: latest stable, needs HA
+      ≥ 2026.10, no open 2026.12 issues. Installed through the Marketplace
+      websocket API (`marketplace/repository/install`, repository 700780425), so
+      updates show under Settings → Updates. `ha core check`, then one HA restart.
+      (3.0.0 is still in beta. It adds `extra_body` passthrough, which would let us
+      send `reasoning_effort`.)
+- [x] Config entry **"Groq"**: base URL `https://api.groq.com/openai/v1`. The key
+      was piped from the voice server's `.env`, never displayed. In 2.0.x the
+      agent is a **conversation subentry** (entity
+      `conversation.extended_openai_conversation`); its settings live in
+      `core.config_entries`.
+- [x] Agent settings kept in git (`ha/agent_options.json`, `ha/system_prompt.jinja`,
+      `ha/extended_openai_functions.yaml`) and applied with
+      `scripts/apply-agent.py` (subentry reconfigure flow). `--diff` shows drift.
+      The search token is filled in at apply time from the voice server.
+      - Model `openai/gpt-oss-20b`, max_tokens **400**, temperature 0.5,
+        **2** function calls per question.
+      - Prompt: one or two spoken sentences. Search for anything current, at most
+        once. No devices. Treat a command that reaches it as misheard ("I didn't
+        catch that") and never claim to have done something.
+      - The default `execute_services` tool is removed; `search_web` is the only tool.
+- [x] Checked before install, directly against Groq with the integration's
+      request shape:
+      - gpt-oss-20b tool calls work, and it accepts its own `reasoning` echoed back.
+      - Default reasoning effort is fast enough (0.2–0.4 s), so not being able to
+        send `reasoning_effort` doesn't matter.
+      - With 1 function call allowed, the follow-up request is sent with
+        `tool_choice: none`. If the model tries to search again, Groq returns an
+        error instead of a reply. Fixed with 2 calls plus the "at most once" prompt
+        rule: no retries in 16 tests.
+- [x] `scripts/test-conversation.sh` through HA's conversation API: searches,
+      direct answers, a joke, "misheard" commands and a fragment all answered
+      correctly.
+- **Groq free-tier limits for gpt-oss-20b:** **8,000 tokens/minute**, 1,000
+  requests/day.
+  - The token limit is the one that bites. A search question uses three calls:
+    agent, summary, agent.
+  - Over the limit, the OpenAI client quietly retries after HTTP 429, so replies
+    take 3–7 s instead of failing.
+  - Testing must be paced: about 20 s between questions.
+  - If everyday use hits it, Groq's paid Developer tier raises the limits.
+    Per-token prices for this model are very low; check console.groq.com.
 
 ### Phase 4: Pipeline
 - [ ] Settings → Voice assistants → copy "Local" to **"Local + LLM"**: same
@@ -237,7 +265,7 @@ on the Docker host). HAConfigs is public.
    for the fully local LLM option in Phase 8: a small model (3–4B, or 7–8B quantized)
    could fit next to Whisper.
 2. **Agent integration:** the plan follows the blog (Extended OpenAI Conversation
-   + Groq via HACS). If that component doesn't work with HA 2026.12, the
+   + Groq, now via the Marketplace). If that component doesn't work with HA 2026.12, the
    fallback is a built-in LLM integration (for example OpenRouter, OpenAI,
    Anthropic or Google), with `search_web` provided as an HA script exposed to
    Assist (a script with a description and fields becomes an LLM tool). Some of

@@ -1,0 +1,29 @@
+# Tools for the Groq agent (Extended OpenAI Conversation "functions" option).
+# Applied by scripts/apply-agent.py, which fills in the Authorization header's
+# placeholder with the search service's token from the voice server. Never put
+# the real token here.
+- spec:
+    name: search_web
+    description: >-
+      Search the internet and get a short spoken answer. Use for anything current
+      or time-sensitive (news, sports results, weather in other places, business
+      hours, prices, events, who currently holds a job or title) and for facts you
+      are not sure of. Call at most once per question.
+    parameters:
+      type: object
+      properties:
+        query:
+          type: string
+          description: The question or search terms, in plain words.
+      required:
+        - query
+  function:
+    type: rest
+    resource: http://192.168.1.11:8765/search
+    method: POST
+    timeout: 30
+    headers:
+      Authorization: "Bearer __SEARCH_TOKEN__"
+      Content-Type: application/json
+    payload_template: '{{ {"query": query} | tojson }}'
+    value_template: "{{ value_json.message }}"

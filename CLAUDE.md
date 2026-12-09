@@ -23,10 +23,19 @@ A Groq-backed LLM fallback agent plus a web search tool for Home Assistant voice
   `/opt/voice-assistant-llm`. faster-whisper (HA's speech-to-text) runs there
   too, from `/opt/faster-whisper`: don't disturb it. No `rsync` or `git` on the
   server, so `deploy.sh` uses tar over ssh.
-- **Home Assistant:** HA OS at 192.168.1.189, `ssh ha`.
+- **Home Assistant:** HA OS 2026.12 at 192.168.1.189, `ssh ha`. HACS no longer
+  exists (replaced in 2026.11 by the built-in Marketplace, websocket
+  `marketplace/*`). `scripts/ha_ws.py` sends websocket commands with the token in
+  `~/.config/ha-voice-sync/token`.
 
 ## Rules
 
+- The agent's settings (`ha/`) are canonical in git: change them there and run
+  `scripts/apply-agent.py`, never in the HA UI only. Check with `--diff`.
+- Never print or display the Groq key or `SEARCH_TOKEN`. Pipe them from the voice
+  server's `.env` straight into their destination, as `apply-agent.py` does.
+- Groq free tier (gpt-oss-20b): 8,000 tokens/minute. Pace tests about 20 s apart;
+  bursts cause silent 429 retries and misleadingly slow replies.
 - Never commit `.env` or API keys. The Groq key lives only in the server's
   `/opt/voice-assistant-llm/.env` and, later, in the HA integration.
 - `POST /search` requires the `SEARCH_TOKEN` bearer token (port 8765 is open to the
