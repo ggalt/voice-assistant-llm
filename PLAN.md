@@ -146,8 +146,13 @@ on the Docker host). HAConfigs is public.
       `POST /search` needs the `SEARCH_TOKEN` bearer token from the server's `.env`
       (HA's function must send it). SearXNG isn't reachable from the LAN. HA can
       reach `http://192.168.1.11:8765`. Unsummarized answers take 0.3–0.7 s.
-- [ ] Add `GROQ_API_KEY` to the server's `.env`, redeploy. Pass: short, correct
-      spoken answers in under ~3 s.
+- [x] Groq key added (2026-12-09). **`llama-3.1-8b-instant` is retired.** Groq's
+      text models are now `openai/gpt-oss-20b`, `openai/gpt-oss-120b` and
+      `qwen/qwen3.8-27b`, all of which reason before answering. Compared on real
+      search summaries, all three were correct. Chose **`openai/gpt-oss-20b`**
+      (`reasoning_effort: low`, `include_reasoning: false`, max_tokens 400): it was
+      usually fastest, at ~0.3 s per summary. Search answers now take 0.5–1.6 s end
+      to end. Answers that don't come from search get "I couldn't find a clear answer."
 
 ### Phase 3: HA agent
 - [ ] Install HACS (one-time GitHub device login). **Restart HA**. This clears
@@ -155,12 +160,17 @@ on the Docker host). HAConfigs is public.
 - [ ] HACS → add the custom repo `jekalmin/extended_openai_conversation`
       (Integration) → install → restart HA.
 - [ ] Add the integration: API key = Groq key, base URL
-      `https://api.groq.com/openai/v1`, model `llama-3.1-8b-instant`.
+      `https://api.groq.com/openai/v1`, model **`openai/gpt-oss-20b`** (the blog's
+      `llama-3.1-8b-instant` is retired). Check whether Extended OpenAI can send
+      `reasoning_effort: low`; if not, check that the default reasoning effort
+      doesn't add noticeable latency. Also check that tool calls work with this
+      model.
 - [ ] Options: paste `ha/system_prompt.jinja` (short spoken answers, use
       `search_web` for anything current or factual it isn't sure of, never
       invent device actions) and `ha/extended_openai_functions.yaml`
       (`search_web`, `type: rest`, POST to `http://<host>:8765/search`, timeout
-      60, `value_template: "{{ value_json.message }}"`). Remove the default
+      60, `headers: Authorization: Bearer <SEARCH_TOKEN>`,
+      `value_template: "{{ value_json.message }}"`). Remove the default
       `execute_services` function for now (no device control yet).
 - [ ] `scripts/test-conversation.sh "what's the population of Vermont"` with
       `agent_id` set to the new agent replies sensibly.
@@ -187,10 +197,8 @@ on the Docker host). HAConfigs is public.
 - [ ] **Latency:** time wake → reply for a local command, a plain LLM answer
       and a search answer. Aim for under 3 s for a search answer. If it's slow,
       try a smaller SearXNG engine set or a different Groq model.
-- [ ] **Tool-calling reliability:** 8B models sometimes skip or misuse tools.
-      Try ~20 questions. If it's flaky, try a larger Groq model (for example a
-      70B Llama or `gpt-oss` model, depending on what's offered) and compare
-      latency.
+- [ ] **Tool-calling reliability:** try ~20 questions. If `gpt-oss-20b` skips or
+      misuses the tool, compare `openai/gpt-oss-120b` and `qwen/qwen3.8-27b`.
 
 ### Phase 6: HAConfigs additions
 - [ ] (Recommended) Add `packages/` support to HAConfigs and `ha-voice-sync.sh`,

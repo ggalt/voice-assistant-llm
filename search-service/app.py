@@ -29,7 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 SEARXNG_URL = os.environ.get("SEARXNG_URL", "http://searxng:8080").rstrip("/")
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "").strip()
 GROQ_BASE_URL = os.environ.get("GROQ_BASE_URL", "https://api.groq.com/openai/v1").rstrip("/")
-GROQ_MODEL = os.environ.get("GROQ_MODEL", "llama-3.1-8b-instant")
+GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b")
 TOP_RESULTS = int(os.environ.get("TOP_RESULTS", "5"))
 SEARCH_TIMEOUT = float(os.environ.get("SEARCH_TIMEOUT", "8"))
 LLM_TIMEOUT = float(os.environ.get("LLM_TIMEOUT", "10"))
@@ -47,7 +47,6 @@ Today is {today}.
 Rules:
 - Answer in one or two short sentences, using only the search results below.
 - Plain spoken English: no URLs, markdown, lists, emoji or source citations.
-- Write numbers and dates the way a person would say them.
 - If the results don't answer the question, say you couldn't find a clear answer.
 - Don't mention "search results" or add disclaimers."""
 
@@ -107,7 +106,9 @@ def groq_answer(query, answers, results):
     payload = {
         "model": GROQ_MODEL,
         "temperature": 0.3,
-        "max_tokens": 150,
+        # Room for the model's reasoning tokens too; the prompt keeps answers short.
+        "max_tokens": 400,
+        **reasoning_params(GROQ_MODEL),
         "messages": [
             {"role": "system", "content": SYSTEM_PROMPT.format(today=today)},
             {"role": "user", "content": f"Question: {query}\n\nSearch results:\n" + "\n".join(lines)},
@@ -117,6 +118,16 @@ def groq_answer(query, answers, results):
                      headers={"Authorization": f"Bearer {GROQ_API_KEY}"}, timeout=LLM_TIMEOUT)
     text = data["choices"][0]["message"]["content"]
     return speakable(text)
+
+
+def reasoning_params(model):
+    """Groq's current text models all reason before answering (2026-12-09:
+    llama-3.1-8b-instant is gone). Keep it brief and leave it out of the reply."""
+    if "gpt-oss" in model:
+        return {"reasoning_effort": "low", "include_reasoning": False}
+    if "qwen" in model:
+        return {"reasoning_effort": "none"}
+    return {}
 
 
 def fallback_answer(answers, results):
@@ -133,6 +144,13 @@ def clean(text):
 
 def speakable(text):
     """Strip things TTS reads badly: markdown, URLs, citation marks."""
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
+    text = re.sub(r"[\u2010\u2011\u2012\u00ad]", "-", text)   # odd hyphens TTS may misread
+    # Ranges ("1990–2000", "9 am – 5 pm") read as "to"; a minus attached to a number
+    # ("−65 °C", "to -153") reads as "minus"; any other spaced dash is a pause.
+    text = re.sub(r"(\d|\b[ap]\.?m\.?)\s?[\u2013\u2014]\s?(?=\d)", r"\1 to ", text, flags=re.I)
+    text = re.sub(r"(?<![\w.])[\u2212\u2013\u2014-](?=\d)", "minus ", text)
+    text = re.sub(r"\s[\u2013\u2014]\s", ", ", text)
     text = re.sub(r"https?://\S+", "", text)
     text = re.sub(r"\[\d+(?:,\s*\d+)*\]", "", text)      # [1], [2, 3]
     text = re.sub(r"[*_`#>]+", "", text)

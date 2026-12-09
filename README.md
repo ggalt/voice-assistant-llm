@@ -15,7 +15,8 @@ faster-whisper (`/opt/faster-whisper`).
 | `search-service` | 8765 (LAN) | `POST /search {"query": ...}` with `Authorization: Bearer $SEARCH_TOKEN` → `{"status", "message", "summarized", "sources"}`; `GET /health` (no token) |
 
 `search-service` (`search-service/app.py`, Python standard library only) takes
-the top 5 SearXNG results and asks Groq for a one- or two-sentence spoken answer.
+the top 5 SearXNG results and asks Groq (`openai/gpt-oss-20b`, set by `GROQ_MODEL`
+in `.env`) for a one- or two-sentence spoken answer.
 `message` is always speakable, including errors. Without `GROQ_API_KEY`, or if
 Groq fails, it answers with the best result's snippet (`summarized: false`).
 
