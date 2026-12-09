@@ -241,11 +241,29 @@ on the Docker host). HAConfigs is public.
       errors and no rate limiting. Searches took 1.5–2.5 s end to end; direct
       answers 0.25–0.45 s.
       - Weak answer: "when is the next SpaceX launch" named the mission, not the
-        date.
+        date. **Fixed 2026-12-09** (commit d7e0021), see below.
       - "Latest Artemis news" ran to three sentences.
       - The agent's replies use non-breaking hyphens ("111‑97", "NROL‑53");
         check by ear that Piper reads them well.
       - Facts weren't independently checked.
+
+- [x] **Answer quality** (2026-12-09, after the SpaceX finding). The root causes
+      were in search, not only the prompt:
+      - SearXNG's two default engines failed: duckduckgo returned CAPTCHAs and
+        google cse was suspended. Added brave, bing and yahoo.
+      - Stale pages outranked current ones. Added a parallel past-month search
+        whose results are marked as recent.
+      - The 20b model ignored dates. Summaries now use gpt-oss-120b at low effort;
+        medium effort truncated replies.
+      - Prompt: lead with what was asked, in a complete sentence. Say what
+        couldn't be found.
+      - End to end on the Kitchen Echo pipeline, 7 of 7 good in 1.7–2.6 s: Super
+        Bowl (Seahawks 29–13), next Winter Olympics (2030 French Alps; the agent
+        put "2030" in the query itself), next SpaceX launch (December 10,
+        NROL-53), Tesla Model 3 price, Sonora Pass ("closed since November,
+        usually reopens late spring") and Artemis news.
+      - Known limit: a question whose answer isn't in any result can still be
+        answered from a stale page. 120b usually says it couldn't find it instead.
 
 ### Phase 6: HAConfigs additions
 - [ ] (Recommended) Add `packages/` support to HAConfigs and `ha-voice-sync.sh`,
