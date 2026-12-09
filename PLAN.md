@@ -28,7 +28,7 @@ this Home Assistant system. Written 2026-12-09.
 | TTS | `core_piper` add-on; the "Local" pipeline speaks `en_GB-alba-medium` |
 | Wake word | `core_openwakeword` add-on, wake word `alexa` |
 | Pipeline | "Local": built-in HA agent, **Prefer handling commands locally = on** |
-| Satellites | Waveshare ESP32-P4 7B, Kitchen Echo (HA Voice PE), officepi: all on "Local" |
+| Satellites | Waveshare ESP32-P4 7B, Kitchen Echo (HA Voice PE): all on "Local". (officepi is retired; its device was removed from HA on 2026-12-09.) |
 | Custom commands | conversation-trigger automations and custom sentences in `~/HAProjects/HAConfigs` (music, AnyList, timers, lights, weather, utilities) |
 | HACS | replaced in HA 2026.11 by the built-in Marketplace, which only had `simple_timer` installed |
 | LLM agent | **none** |
@@ -204,22 +204,30 @@ on the Docker host). HAConfigs is public.
   - If everyday use hits it, Groq's paid Developer tier raises the limits.
     Per-token prices for this model are very low; check console.groq.com.
 
-### Phase 4: Pipeline
-- [ ] Settings → Voice assistants → copy "Local" to **"Local + LLM"**: same
-      faster-whisper STT, Piper alba voice and `alexa` wake word; conversation
-      agent = Extended OpenAI; *Prefer handling commands locally* = **on**.
-      Record the settings in `ha/pipeline.md`.
-- [ ] Point **one** satellite at it first (suggest officepi or the Waveshare
-      panel, the one you use most at a desk).
+### Phase 4: Pipeline (done 2026-12-09)
+- [x] Created **"Local + LLM"** over the websocket API: a copy of "Local" (faster-whisper,
+      Piper alba, `alexa`) with the agent `conversation.extended_openai_conversation`
+      and *prefer handling commands locally* on. Settings and precedence are in
+      `ha/pipeline.md`.
+- [x] Confirmed in HA 2026.12.1's code (`assist_pipeline/default_pipeline.py`):
+      conversation-trigger automations **always** run before an LLM agent, then
+      local intents (with prefer local on), then the LLM.
+- [x] **Test satellite: Kitchen Echo** (`select.home_assistant_voice_09dcab_assistant`
+      = "Local + LLM"). officepi is retired: the officePi device (Squeezebox player,
+      11 entities, unavailable and gone from LMS) was removed from HA.
+- [x] `scripts/test-pipeline.py` runs text through the pipeline as the Kitchen Echo.
+      Weather, shopping list, list of lists, timer status, now playing and
+      "where am I" were all handled **locally**. A World Series question and a goldfish
+      name went to Groq (1.9 s and 0.5 s).
 
 ### Phase 5: Testing (on the test satellite and via the API)
-- [ ] **Regression:** the existing commands still go to the local agent under
-      the new pipeline: music (both backends), AnyList read, timers ("set a pizza
-      timer…", "what timers do I have"), lights, weather. Check the pipeline debug
-      log (`assist_pipeline/pipeline_debug`) to see which agent handled each one.
-      Must confirm: conversation-trigger automations are matched before the LLM
-      when *prefer local* is on. If some are not, those sentences need custom
-      sentences or a different approach before rollout.
+- [ ] **Regression, by voice on the Kitchen Echo:** music (play, skip, volume,
+      Pandora), AnyList add and check off, timers (set, status, cancel), lights.
+      Text tests of the read-only ones passed (Phase 4), and the code guarantees
+      that automations come first. Still to check by voice: speech-to-text
+      variants that fail to match locally now reach Groq instead of getting
+      "Sorry, I couldn't understand". Check the pipeline debug log
+      (`assist_pipeline/pipeline_debug`) for any that do.
 - [ ] **New:** general questions, current events (should call `search_web`),
       follow-up questions, and a mis-heard command (should not pretend to do
       anything).
@@ -240,7 +248,7 @@ on the Docker host). HAConfigs is public.
       new automation sentence takes priority over the LLM.
 
 ### Phase 7: Rollout
-- [ ] Switch the Kitchen Echo, Waveshare panel and officepi to "Local + LLM".
+- [ ] Switch the Waveshare panel to "Local + LLM" (the Kitchen Echo is already on it).
 - [ ] Keep "Local" as the rollback. After a week, check the Groq usage and the
       pipeline debug logs for misroutes.
 
