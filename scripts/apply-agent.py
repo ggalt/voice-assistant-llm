@@ -118,7 +118,7 @@ def main():
         sys.exit(f"unexpected flow start: {flow}")
     res = api("POST", f"/api/config/config_entries/subentries/flow/{flow['flow_id']}", want)
     if res.get("type") == "abort" and res.get("reason") == "reconfigure_successful":
-        print("Applied. The integration reloads with the new settings.")
+        print("Applied. The integration reloads; it answers again after a few seconds.")
     else:
         sys.exit(f"reconfigure failed: { {k: res.get(k) for k in ('type', 'reason', 'errors')} }")
 

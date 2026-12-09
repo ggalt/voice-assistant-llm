@@ -14,7 +14,9 @@
       properties:
         query:
           type: string
-          description: The question or search terms, in plain words.
+          description: >-
+            The user's question in their own words. Don't add years, dates or
+            details they didn't say; the search service knows today's date.
       required:
         - query
   function:
