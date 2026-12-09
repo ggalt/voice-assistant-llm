@@ -277,15 +277,24 @@ on the Docker host). HAConfigs is public.
         answers word for word.
       - One "token length (400) exceeded" reply: agent max_tokens raised to 800.
 
-### Phase 6: HAConfigs additions
-- [ ] (Recommended) Add `packages/` support to HAConfigs and `ha-voice-sync.sh`,
-      with `packages/web_search.yaml` holding the `rest_command.web_search`.
-- [ ] `voice_commands/web_search.yaml`: "search the web for {query}",
-      "look up {query}", "google {query}" → `rest_command.web_search` →
-      `set_conversation_response`. Each entry has a unique `id`. Deploy with
-      `scripts/ha-voice-sync.sh push`.
-- [ ] Update HAConfigs `CLAUDE.md`: the LLM fallback pipeline, and the rule that a
-      new automation sentence takes priority over the LLM.
+### Phase 6: HAConfigs additions (done 2026-12-09, HAConfigs feeafa2)
+- [x] HAConfigs `packages/` folder, synced by `ha-voice-sync.sh` as a fourth set
+      (after `custom_templates/`, before `voice_commands/`, reloaded with
+      `homeassistant.reload_all`). On the server, `configuration.yaml` got
+      `homeassistant: packages: !include_dir_named packages` (backup
+      `configuration.yaml.bak-20261209-134218`). No restart was needed:
+      `reload_all` loaded the new package.
+- [x] `packages/web_search.yaml`: `rest_command.web_search`. Its bearer token is
+      `!secret search_service_auth`, added to the server's `secrets.yaml` straight
+      from the voice server's `.env` (backup `secrets.yaml.bak-20261209-134218`).
+- [x] `voice_commands/web_search.yaml`: "search the web / the internet / online
+      for X", "check the web for X", "look up X", "google X". Handled locally (no
+      LLM call), 1.2–2.3 s, and it speaks the service's `message`. With the search
+      service stopped it says "Sorry, web search isn't working right now".
+      Bare "search for X" isn't used: it would clash with the music filter
+      "search [those] [albums] for {term}".
+- [x] HAConfigs `CLAUDE.md` and `README.md`: the LLM fallback pipeline, its order,
+      the web search command, and `packages/`.
 
 ### Phase 7: Rollout
 - [x] Waveshare panel switched to "Local + LLM" (2026-12-09). The panel itself
