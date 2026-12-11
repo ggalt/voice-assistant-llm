@@ -116,7 +116,17 @@ Never edit the agent's settings in the UI without copying the change back here.
 scripts/test-conversation.sh "who won the world series"      # ask the Groq agent
 AGENT=conversation.home_assistant scripts/test-conversation.sh "..."
 scripts/ha_ws.py '{"type": "assist_pipeline/pipeline/list"}'  # any websocket command
+
+# Through the "Local + LLM" pipeline as the Kitchen Echo (commands run for real!)
+scripts/test-pipeline.py "what's on my shopping list" "who won the world series"
+CONVERSE=1 scripts/test-pipeline.py "what time does it close" "the library"   # one conversation
 ```
+
+`test-pipeline.py` shows who answered (local or the agent) and marks a reply that
+keeps the microphone open for a follow-up. The agent may ask a clarifying question,
+which keeps the mic open; HA then sends the answer to the agent only, skipping local
+commands. So the agent answers a command that reaches it with a statement, never a
+question: otherwise a misheard command would loop (see PLAN.md, Phase 5).
 
 Groq's free tier allows 8,000 tokens/minute for gpt-oss-20b. A search question
 uses about three calls, so leave ~20 s between test questions. Over the limit,

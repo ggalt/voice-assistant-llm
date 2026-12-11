@@ -191,8 +191,8 @@ in the pipeline debug logs, around 2026-12-16).
       - Prompt: one or two spoken sentences. Search for anything current, at most
         once. No devices. Treat a command that reaches it as misheard ("Sorry, I
         didn't catch that. Please try again.") and never claim to have done
-        something. Never end a reply with a question (see the follow-up trap in
-        Phase 5).
+        something. Clarifying questions are allowed; a reply to a command never
+        asks one (see the follow-up trap in Phase 5).
       - The default `execute_services` tool is removed; `search_web` is the only tool.
 - [x] Checked before install, directly against Groq with the integration's
       request shape:
@@ -249,8 +249,14 @@ in the pipeline debug logs, around 2026-12-16).
         (`conversation.py`). HA then sends the next turn to that agent only,
         skipping sentence triggers and local intents (`_intent_agent_only` in
         `assist_pipeline`). So both correctly heard retries went to Groq too.
-        The prompt now uses a fixed statement for misheard commands and fragments,
-        and never ends with a question. Any future prompt change must keep this.
+        Fix: the agent answers a command-like request (also when it comes as the
+        answer to its own question) with the fixed statement "Sorry, I didn't
+        catch that. Please try again.", so the mic closes and the retry with the
+        wake word goes through local commands. Clarifying questions are kept
+        ("what time does it close" → "Which place?", mic open, answer goes to
+        the agent); only unprompted offers ("anything else?") are dropped.
+        Checked with `CONVERSE=1 scripts/test-pipeline.py`. Any future prompt
+        change must keep this.
 - [ ] **New:** general questions, current events (should call `search_web`),
       follow-up questions, and a mis-heard command (should not pretend to do
       anything).

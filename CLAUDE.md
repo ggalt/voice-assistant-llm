@@ -39,10 +39,12 @@ refuses private IPs and secrets. In `ha/`, use a `__PLACEHOLDER__` that
 
 - The agent's settings (`ha/`) are canonical in git: change them there and run
   `scripts/apply-agent.py`, never in the HA UI only. Check with `--diff`.
-- The agent's replies must never end with a question or contain an offer such as
-  "would you like", "do you want" or "shall I". Extended OpenAI Conversation then sets
-  `continue_conversation`, and HA sends the next turn only to the agent, skipping
-  local commands: a misheard "play X" traps the user in a loop (PLAN.md, Phase 5).
+- Follow-ups: when the agent's reply ends in "?" or contains an offer such as "would
+  you like", Extended OpenAI Conversation sets `continue_conversation`, and HA sends
+  the next turn only to the agent, skipping local commands. Clarifying questions
+  are wanted (the mic stays open for the answer), but the reply to a command that
+  reached the agent must be the fixed statement, never a question, or a misheard
+  "play X" loops (PLAN.md, Phase 5). Test with `CONVERSE=1 scripts/test-pipeline.py`.
 - Never print or display the Groq key or `SEARCH_TOKEN`. Pipe them from the voice
   server's `.env` straight into their destination, as `apply-agent.py` does.
 - Groq free tier (gpt-oss-20b): 8,000 tokens/minute. Pace tests about 20 s apart;
