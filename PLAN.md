@@ -189,8 +189,10 @@ in the pipeline debug logs, around 2026-12-16).
       - Model `openai/gpt-oss-20b`, max_tokens **400**, temperature 0.5,
         **2** function calls per question.
       - Prompt: one or two spoken sentences. Search for anything current, at most
-        once. No devices. Treat a command that reaches it as misheard ("I didn't
-        catch that") and never claim to have done something.
+        once. No devices. Treat a command that reaches it as misheard ("Sorry, I
+        didn't catch that. Please try again.") and never claim to have done
+        something. Never end a reply with a question (see the follow-up trap in
+        Phase 5).
       - The default `execute_services` tool is removed; `search_web` is the only tool.
 - [x] Checked before install, directly against Groq with the integration's
       request shape:
@@ -238,6 +240,17 @@ in the pipeline debug logs, around 2026-12-16).
       variants that fail to match locally now reach Groq instead of getting
       "Sorry, I couldn't understand". Check the pipeline debug log
       (`assist_pipeline/pipeline_debug`) for any that do.
+      - **Follow-up trap (found and fixed 2026-12-11):** "Play Steely Dan Radio
+        from Pandora" on the Waveshare panel got "I didn't catch that. Could you
+        repeat?" three times. The first try was heard as "I play Steely Dan from
+        Pandora", which matches no trigger, so it went to Groq. Extended OpenAI
+        Conversation sets `continue_conversation` when a reply ends in "?" or
+        contains "would you like", "do you want", "shall I" and similar
+        (`conversation.py`). HA then sends the next turn to that agent only,
+        skipping sentence triggers and local intents (`_intent_agent_only` in
+        `assist_pipeline`). So both correctly heard retries went to Groq too.
+        The prompt now uses a fixed statement for misheard commands and fragments,
+        and never ends with a question. Any future prompt change must keep this.
 - [ ] **New:** general questions, current events (should call `search_web`),
       follow-up questions, and a mis-heard command (should not pretend to do
       anything).
